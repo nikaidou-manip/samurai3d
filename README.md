@@ -67,3 +67,13 @@ assets/samurai/       FBX samurai (model + animasi) dan folder textures/
 assets/enemies/       slime.glb
 ```
 Tombol input didaftarkan lewat kode di `main.gd`. UI HUD dibuat lewat kode di `hud.gd`.
+
+## Hutan: collision otomatis, langit, shader
+- `scripts/forest_setup.gd` (terpasang di node `forest` pada `main.tscn`) membuat collision **otomatis saat game jalan**:
+  silinder di batang pohon (maks. 6 m, supaya kanopi tidak jadi dinding tak terlihat) dan convex hull untuk batu
+  (batu besar / mesh gabungan memakai trimesh). Jenis mesh dikenali dari nama material/texture (`branches`, `leaves`, `rock`, `grass`, ...).
+  Tanah dilewati karena sudah punya collision. Cek log `[ForestSetup]` di Output; nyalakan *Debug > Visible Collision Shapes* untuk melihat bentuknya.
+  Semua parameter bisa diubah dari Inspector node `forest` (radius, tinggi, trimesh, layer, angin).
+- `shaders/sky_sunset.gdshader`: langit sunset prosedural (gradient, matahari mengikuti rotasi node `Sun`, awan bergerak).
+- `shaders/foliage_wind.gdshader`: daun bergoyang tertiup angin (dipasang otomatis; matikan lewat `wind_enabled`).
+- `Environment` di `main.tscn`: tonemap ACES, glow, SSAO, fog senja, sedikit color grading. `Sun` diturunkan ke golden hour.

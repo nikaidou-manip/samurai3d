@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## Musuh slime: mengejar player, windup (merah) lalu menyerang (melompat). Bisa di-stagger oleh serangan player.
+## Musuh slime: ngeluyur pas santai, kejar player kalau kedeteksi, windup (merah) lalu nyerang (melompat). Bisa di-stagger serangan player.
 
 @export var max_hp := 60
 @export var chase_speed := 2.6
@@ -11,12 +11,13 @@ extends CharacterBody3D
 @export var gravity := 20.0
 @export var respawn_time := 4.0
 @export var slime_width := 1.3        ## lebar slime (meter); model asli sangat kecil, jadi di-skala otomatis
+@export var wander_speed := 1.2       ## kecepatan ngeluyur
+@export var jarak_wander := 10.0      ## seberapa jauh boleh jauh dari titik spawn
 
 const CLEAR := Color(1.0, 0.05, 0.05, 0.0)
 
 var hp := 60
 var dead := false
-
 var _state := "idle"   # idle, windup, stun
 var _timer := 0.0
 var _atk_cd := 1.0
@@ -24,12 +25,13 @@ var _spawn := Vector3.ZERO
 var _player: Node3D
 var _overlay: StandardMaterial3D
 var _tween: Tween
+var _wander_arah := Vector3.ZERO
+var _wander_timer := 0.0
 
 @onready var _label: Label3D = $Label3D
 @onready var _body: Node3D = $Body
 @onready var _slime: Node3D = $Body/Slime
 @onready var _col: CollisionShape3D = $CollisionShape3D
-
 
 func _ready() -> void:
 	add_to_group("enemies")
@@ -37,9 +39,7 @@ func _ready() -> void:
 	collision_mask = 3
 	hp = max_hp
 	_spawn = global_position
-
 	_fit_slime()
-
 	# overlay transparan untuk efek telegraph (merah) dan hit flash (putih)
 	_overlay = StandardMaterial3D.new()
 	_overlay.albedo_color = CLEAR
@@ -47,7 +47,6 @@ func _ready() -> void:
 	_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for mi in _slime.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_overlay = _overlay
-
 	# animasi bounce bawaan slime sebagai idle (loop, fase acak agar tidak serempak)
 	var aps := _slime.find_children("*", "AnimationPlayer", true, false)
 	if aps.size() > 0:
@@ -60,7 +59,6 @@ func _ready() -> void:
 			ap.seek(randf() * clip.length, true)
 	_update_label()
 
-
 ## Transform mesh relatif terhadap node slime (tanpa bergantung pada global transform).
 func _mesh_box(mi: MeshInstance3D) -> AABB:
 	var t := Transform3D.IDENTITY
@@ -69,7 +67,6 @@ func _mesh_box(mi: MeshInstance3D) -> AABB:
 		t = (n as Node3D).transform * t
 		n = n.get_parent()
 	return t * mi.get_aabb()
-
 
 func _fit_slime() -> void:
 	var box := AABB()
@@ -88,25 +85,20 @@ func _fit_slime() -> void:
 	_slime.scale = Vector3.ONE * s
 	_slime.position = Vector3(-c.x * s, -box.position.y * s, -c.z * s)  # tengah di origin, dasar di lantai
 
-
 func _update_label() -> void:
 	_label.text = "HP %d/%d" % [hp, max_hp]
-
 
 func _face(to: Vector3) -> void:
 	if to.length() > 0.01:
 		rotation.y = atan2(-to.x, -to.z)
-
 
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player")
-
 	velocity.y -= gravity * delta
 	_atk_cd = maxf(0.0, _atk_cd - delta)
-
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var to_p := Vector3.ZERO
 	var dist := INF
@@ -115,7 +107,6 @@ func _physics_process(delta: float) -> void:
 		to_p = _player.global_position - global_position
 		to_p.y = 0.0
 		dist = to_p.length()
-
 	match _state:
 		"idle":
 			var target := Vector3.ZERO
@@ -125,6 +116,8 @@ func _physics_process(delta: float) -> void:
 					target = to_p / dist * chase_speed
 				elif _atk_cd <= 0.0:
 					_begin_windup()
+			else:
+				target = _wander(delta)  # gak ada player? ngeluyur
 			hv = hv.move_toward(target, 20.0 * delta)
 		"windup":
 			hv = hv.move_toward(Vector3.ZERO, 20.0 * delta)
@@ -140,18 +133,34 @@ func _physics_process(delta: float) -> void:
 			_timer -= delta
 			if _timer <= 0.0:
 				_state = "idle"
-
 	velocity.x = hv.x
 	velocity.z = hv.z
 	move_and_slide()
 
+## Ngeluyur santai: pilih arah acak, jalan dikit, diem dikit. Kejauhan dari titik spawn? Balik.
+func _wander(delta: float) -> Vector3:
+	_wander_timer -= delta
+	var dari_rumah := global_position - _spawn
+	dari_rumah.y = 0.0
+	if dari_rumah.length() > jarak_wander:
+		_wander_arah = -dari_rumah.normalized()  # pulang
+	elif _wander_timer <= 0.0:
+		_wander_timer = randf_range(1.5, 4.0)
+		if randf() < 0.6:
+			_wander_arah = Vector3(randf_range(-1.0, 1.0), 0.0,
+					randf_range(-1.0, 1.0)).normalized()
+		else:
+			_wander_arah = Vector3.ZERO  # diem ngelamun dulu
+	if _wander_arah.length() > 0.01:
+		_face(_wander_arah)
+		return _wander_arah * wander_speed
+	return Vector3.ZERO
 
 func _set_color_tween(to: Color, time: float) -> void:
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_property(_overlay, "albedo_color", to, time)
-
 
 func _begin_windup() -> void:
 	_state = "windup"
@@ -160,7 +169,6 @@ func _begin_windup() -> void:
 	# menekuk (squash) sebelum melompat
 	var tw := create_tween()
 	tw.tween_property(_body, "scale", Vector3(1.15, 0.8, 1.15), windup_time)
-
 
 func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 	_set_color_tween(CLEAR, 0.25)
@@ -173,7 +181,6 @@ func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 	var forward := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
 	if dist <= attack_range + 0.5 and dist > 0.01 and forward.dot(to_p / dist) > 0.3:
 		_player.take_damage(attack_damage, global_position, 8.0)
-
 
 func take_damage(amount: int, from: Vector3, knock := 5.0) -> void:
 	if dead:
@@ -188,13 +195,12 @@ func take_damage(amount: int, from: Vector3, knock := 5.0) -> void:
 		velocity.z += push.z
 	if _state == "windup":
 		_body.scale = Vector3.ONE
-	_state = "stun"
-	_timer = 0.35
-	_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.8)
-	_set_color_tween(CLEAR, 0.3)
+		_state = "stun"
+		_timer = 0.35
+		_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.8)
+		_set_color_tween(CLEAR, 0.3)
 	if hp <= 0:
 		_die()
-
 
 func _die() -> void:
 	dead = true
@@ -208,7 +214,6 @@ func _die() -> void:
 	tw.tween_interval(respawn_time)
 	tw.tween_callback(_respawn)
 
-
 func _respawn() -> void:
 	global_position = _spawn
 	velocity = Vector3.ZERO
@@ -216,6 +221,8 @@ func _respawn() -> void:
 	dead = false
 	_state = "idle"
 	_atk_cd = 1.5
+	_wander_arah = Vector3.ZERO
+	_wander_timer = 0.0
 	_overlay.albedo_color = CLEAR
 	_body.scale = Vector3.ONE
 	_col.disabled = false

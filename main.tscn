@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3 uid="uid://b5kl7xge12na3"]
+[gd_scene load_steps=14 format=3 uid="uid://b5kl7xge12na3"]
 
 [ext_resource type="Script" uid="uid://45s3md5lbhns" path="res://scripts/main.gd" id="1_2y0bw"]
 [ext_resource type="PackedScene" uid="uid://vy77q8yelx3y" path="res://scenes/player.tscn" id="2_c1c6e"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://cjyijvxyxxbas" path="res://scripts/hud.gd" id="4_slm3r"]
 [ext_resource type="PackedScene" uid="uid://b4yvps7sl8032" path="res://assets/terrain/pine_forest_at_sunset/scene.gltf" id="5_lquwl"]
 [ext_resource type="Script" uid="uid://yi0kp4bcdly3" path="res://scripts/forest_setup.gd" id="6_forest"]
+[ext_resource type="Script" uid="uid://ceg5gwtn765m4" path="res://scripts/slime_spawner.gd" id="7_272bh"]
 [ext_resource type="Shader" uid="uid://dojoi2qgk0d40" path="res://shaders/sky_sunset.gdshader" id="7_sky"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
@@ -74,17 +75,6 @@ shadow_enabled = true
 [node name="Player" parent="." instance=ExtResource("2_c1c6e")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 
-[node name="Enemies" type="Node3D" parent="."]
-
-[node name="Dummy1" parent="Enemies" instance=ExtResource("3_c4o5y")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -8)
-
-[node name="Dummy2" parent="Enemies" instance=ExtResource("3_c4o5y")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.1, -6)
-
-[node name="Dummy3" parent="Enemies" instance=ExtResource("3_c4o5y")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.1, -6)
-
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("4_slm3r")
 
@@ -101,5 +91,10 @@ shape = SubResource("ConcavePolygonShape3D_lquwl")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="forest/Sketchfab_model/root/GLTF_SceneRootNode/terrain_250/Object_365/StaticBody3D2"]
 shape = SubResource("ConcavePolygonShape3D_7mycd")
+
+[node name="Slimespawner" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3806407, 0)
+script = ExtResource("7_272bh")
+scene_slime = ExtResource("3_c4o5y")
 
 [editable path="forest"]

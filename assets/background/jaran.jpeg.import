@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b747mkg3a74mc"
-path="res://.godot/imported/tombol_settings_merah.png-deab9cc33c76cbfcc16bfe95edeacac1.ctex"
+uid="uid://bbeqj5t7htvae"
+path="res://.godot/imported/jaran.jpeg-dc4c10d8a0f9016e54424aa79520366c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buttons/hover/tombol_settings_merah.png"
-dest_files=["res://.godot/imported/tombol_settings_merah.png-deab9cc33c76cbfcc16bfe95edeacac1.ctex"]
+source_file="res://assets/background/jaran.jpeg"
+dest_files=["res://.godot/imported/jaran.jpeg-dc4c10d8a0f9016e54424aa79520366c.ctex"]
 
 [params]
 

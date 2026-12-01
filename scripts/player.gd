@@ -66,7 +66,7 @@ const COMBO := [
 @export var jump_strip_vertical := true       ## hilangkan lonjakan Hips di clip jump (fisika yang lompat)
 
 @export_group("Movement")
-@export var walk_speed := 5
+@export var walk_speed := 4
 @export var sprint_speed := 12
 @export var accel := 40.0
 @export var turn_speed := 15.0

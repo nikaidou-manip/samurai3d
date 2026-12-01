@@ -1,64 +1,38 @@
 extends CanvasLayer
-## HUD sederhana: HP, cooldown dash, jumlah hit, dan panduan kontrol.
+## HUD pakai scene (hud.tscn): layout, warna, ukuran, ikon, gambar semua diatur
+## di editor lewat node — script ini hanya mengisi nilai (HP, cooldown, hit).
+##
+## Node diambil pakai %NamaUnik. Caranya: klik kanan node di scene dock ->
+## "Access as Unique Name", lalu di script panggil dengan %NamaNode.
+## Keuntungannya: kalau node dipindah/di-rename, script tidak rusak
+## (beda dengan get_node("TopLeft/HPBar") yang pakai path).
+
+@onready var _hp_label: Label = %HPLabel
+@onready var _hp_bar: ProgressBar = %HPBar
+@onready var _dash_bar: ProgressBar = %DashBar
+@onready var _skill_bar: ProgressBar = %SkillBar
+@onready var _info: Label = %InfoLabel
 
 var player  # dicari otomatis lewat group "player"
 
-var _hp_bar: ProgressBar
-var _hp_label: Label
-var _dash_bar: ProgressBar
-var _skill_bar: ProgressBar
-var _info: Label
 var _hits := 0
 var _hit_timer := 0.0
 
 
 func _ready() -> void:
+	# Validasi: script ini butuh node dari hud.tscn. Kalau HUD di main.tscn masih
+	# node CanvasLayer kosong (versi lama) atau node belum di-set "Access as
+	# Unique Name", %NamaNode di bawah tidak ketemu dan bernilai null.
+	if _hp_label == null or _hp_bar == null or _dash_bar == null or _skill_bar == null or _info == null:
+		push_error("""HUD: node scene tidak ketemu (%HPLabel / %HPBar / %DashBar / %SkillBar / %InfoLabel).
+Pastikan node HUD di main.tscn adalah instance hud.tscn (punya anak TopLeft dan HelpLabel),
+bukan CanvasLayer kosong, dan tiap node penting sudah klik kanan -> Access as Unique Name.""")
+		return  # berhenti di sini supaya tidak muncul error null berulang tiap frame
 	player = get_tree().get_first_node_in_group("player")
-	var box := VBoxContainer.new()
-	box.position = Vector2(20, 20)
-	box.custom_minimum_size = Vector2(320, 0)
-	add_child(box)
-
-	_hp_label = Label.new()
-	box.add_child(_hp_label)
-	_hp_bar = _make_bar(Color(0.85, 0.2, 0.2))
-	box.add_child(_hp_bar)
-
-	var dl := Label.new()
-	dl.text = "Dash"
-	box.add_child(dl)
-	_dash_bar = _make_bar(Color(0.3, 0.7, 1.0))
-	_dash_bar.custom_minimum_size = Vector2(320, 10)
-	box.add_child(_dash_bar)
-
-	var sl := Label.new()
-	sl.text = "Skill AoE (E)"
-	box.add_child(sl)
-	_skill_bar = _make_bar(Color(1.0, 0.75, 0.25))
-	_skill_bar.custom_minimum_size = Vector2(320, 10)
-	box.add_child(_skill_bar)
-
-	_info = Label.new()
-	box.add_child(_info)
-
-	var help := Label.new()
-	add_child(help)
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
-
 	if player:
 		player.hp_changed.connect(_on_hp_changed)
 		player.hit_landed.connect(_on_hit)
 		_on_hp_changed(player.hp, player.max_hp)
-
-
-func _make_bar(color: Color) -> ProgressBar:
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(320, 20)
-	bar.show_percentage = false
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	bar.add_theme_stylebox_override("fill", fill)
-	return bar
 
 
 func _on_hp_changed(hp: int, max_hp: int) -> void:

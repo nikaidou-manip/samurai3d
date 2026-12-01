@@ -1,5 +1,10 @@
 extends Node3D
-## Scene dunia ada di main.tscn (edit lewat editor). Script ini hanya mendaftarkan tombol input.
+## Scene dunia ada di main.tscn (edit lewat editor).
+## Script ini mendaftarkan tombol input dan memasang HUD + menu pause otomatis,
+## jadi tidak perlu setup node tambahan di editor.
+
+const PauseMenu := preload("res://scripts/pause_menu.gd")
+const HUD_SCENE_PATH := "res://hud.tscn"
 
 
 func _ready() -> void:
@@ -15,6 +20,17 @@ func _ready() -> void:
 	_key("skill", KEY_E)
 	_mouse("attack", MOUSE_BUTTON_LEFT)
 	_mouse("block", MOUSE_BUTTON_RIGHT)
+
+	# Pasang HUD dari hud.tscn. File harus ada di folder paling luar project
+	# (res://hud.tscn, sejajar main.tscn). Kalau path-nya beda, ubah HUD_SCENE_PATH.
+	var hud_scene: PackedScene = load(HUD_SCENE_PATH)
+	if hud_scene:
+		add_child(hud_scene.instantiate())
+	else:
+		push_error("HUD tidak terpasang: %s tidak ketemu. Taruh hud.tscn di folder utama project (sejajar main.tscn) atau ubah HUD_SCENE_PATH di main.gd." % HUD_SCENE_PATH)
+
+	# Pasang menu pause (pemicunya tombol ESC).
+	add_child(PauseMenu.new())
 
 
 func _key(action: String, keycode: Key) -> void:

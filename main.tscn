@@ -97,4 +97,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3806407, 0)
 script = ExtResource("7_272bh")
 scene_slime = ExtResource("3_c4o5y")
 
+[node name="UI" type="CanvasLayer" parent="."]
+
 [editable path="forest"]

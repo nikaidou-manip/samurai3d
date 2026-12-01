@@ -12,6 +12,9 @@ signal stamina_changed(stamina: float, max_stamina: float)
 signal hit_landed
 signal perfect_parry(attacker: Node)
 signal perfect_dodge(attacker: Node)
+signal guard_changed(guard: float, max_guard: float)
+signal guard_broken
+signal guard_refunded(amount: float)
 
 enum State { FREE, ATTACK, DASH, BLOCK, SKILL, DEAD }
 
@@ -31,6 +34,8 @@ const SHOCKWAVE_PATH := "res://scenes/shockwave.tscn"
 const IMPACT_PATH := "res://scenes/impact.tscn"
 const PARRY_SPARK_PATH := "res://scenes/parry_spark.tscn"
 const DODGE_FX_PATH := "res://scenes/dodge_fx.tscn"
+const GuardPoints := preload("res://scripts/guard_points.gd")
+const DodgeTint := preload("res://scripts/dodge_tint.gd")
 ## Tidak ada clip power-up untuk samurai: skill AoE memakai clip attack3 (tebasan melompat ke bawah).
 const SKILL_CLIP := "stomp"
 const SKILL_HIT_FRAC := 0.60   ## ledakan AoE saat tebasan menghantam (sekitar 0.75 dtk dari 1.23 dtk)
@@ -108,9 +113,18 @@ const COMBO := [
 @export var parry_reward_knockback := 9.0  ## dorongan balikan ke penyerang
 @export var hitstop_time := 0.09          ## lama freeze dunia saat PARRY (detik real, tajam & sekejap)
 @export var hitstop_scale := 0.05         ## skala waktu saat freeze parry (slow-mo kencang)
-@export var dodge_slowmo_time := 0.55     ## lama slow-mo saat PERFECT DODGE (detik real, lebih panjang)
+@export var dodge_slowmo_time := 0.9      ## lama slow-mo saat PERFECT DODGE (detik real; sebelumnya 0.55)
 @export var dodge_slowmo_scale := 0.35    ## skala waktu slow-mo dodge (0.35 = dunia 35% kecepatan)
 @export var show_popup := true            ## HUD menampilkan tulisan PERFECT
+@export var dodge_tint_enabled := true    ## layar kebiruan (ala ZZZ) selama slow-mo perfect dodge
+
+@export_group("Guard Point")
+@export var max_guard := 5.0              ## total Guard Point (GP)
+@export var guard_click_cost := 1.0       ## GP terpakai tiap block DITEKAN
+@export var guard_hold_drain := 1.0       ## GP terpakai per detik saat block DITAHAN
+@export var guard_regen := 0.5            ## GP terisi per detik saat tidak block
+@export var guard_regen_delay := 1.0      ## jeda sebelum regen mulai setelah block berakhir
+@export var parry_refund_all := false     ## false: perfect parry balikin GP yang dipakai block itu; true: isi penuh
 
 @export_group("AoE Skill")
 @export var skill_anim_speed := 0.8           ## clip attack3 1.23s -> ~1.5s (lebih lambat = ada waktu charge)
@@ -152,6 +166,8 @@ var _anim_len := {}
 var _root_z := {}
 var _root_scale := 1.0
 var _respawn_pos := Vector3.ZERO
+var _guard := GuardPoints.new()
+var _dodge_tint: CanvasLayer
 
 @onready var _pivot: Node3D = $Pivot
 @onready var _model: Node3D = $Pivot/Model
@@ -174,8 +190,10 @@ func _ready() -> void:
 	_build_model()
 	_setup_camera()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_setup_guard()
 	hp_changed.emit(hp, max_hp)
 	stamina_changed.emit(stamina, max_stamina)
+	guard_changed.emit(_guard.value, _guard.max_value)
 
 
 func is_dead() -> bool:
@@ -463,6 +481,8 @@ func _physics_process(delta: float) -> void:
 	skill_cd = maxf(0.0, skill_cd - delta)
 	_update_stamina(delta)
 	state_t += delta
+	if _guard.tick(delta, state == State.BLOCK, Input.is_action_pressed("block")):
+		_enter_state(State.FREE)   # GP habis: block putus (guard break)
 	if is_on_floor():
 		_air_dashes_used = 0
 
@@ -550,7 +570,7 @@ func _state_free(delta: float, dir: Vector3, atk: bool, jmp: bool, dsh: bool, sk
 			_start_skill()
 		elif atk:
 			_start_attack(0)
-		elif Input.is_action_pressed("block"):
+		elif Input.is_action_pressed("block") and _guard.can_start():
 			_start_block()
 		elif jmp:
 			_do_jump()
@@ -713,9 +733,28 @@ func _do_hit(c: Dictionary) -> void:
 		hit_landed.emit()
 
 
+# ---------------------------------------------------------------- GUARD POINT
+
+func _setup_guard() -> void:
+	_guard.setup(max_guard, guard_click_cost, guard_hold_drain, guard_regen, guard_regen_delay)
+	_guard.changed.connect(func(v: float, m: float) -> void: guard_changed.emit(v, m))
+	_guard.broken.connect(func() -> void:
+		_shake = maxf(_shake, 0.3)
+		guard_broken.emit())
+	if dodge_tint_enabled:
+		_dodge_tint = DodgeTint.new()
+		add_child(_dodge_tint)
+
+
+## Sisa Guard Point saat ini (untuk HUD / script lain).
+func get_guard() -> float:
+	return _guard.value
+
+
 # ---------------------------------------------------------------- BLOCK
 
 func _start_block() -> void:
+	_guard.start()   # tiap block ditekan memakan GP
 	_enter_state(State.BLOCK)
 	_auto_face()
 	_play("block", block_anim_speed, 0.08, true)  # clip non-loop: pose guard ditahan di frame terakhir
@@ -843,6 +882,9 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 ## menyediakan stagger()/take_damage), VFX percikan emas, hitstop sekejap.
 func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 	_shake = maxf(_shake, 0.8)
+	var refunded := _guard.refund(parry_refund_all)   # perfect parry = GP yang dipakai balik lagi
+	if refunded > 0.0:
+		guard_refunded.emit(refunded)
 	_hitstop()
 	_spawn_parry_spark(from)
 	var attacker := _find_enemy_near(from)
@@ -860,19 +902,21 @@ func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 func _do_perfect_dodge(from: Vector3) -> void:
 	_shake = maxf(_shake, 0.4)
 	_spawn_dodge_fx()
-	_slowmo(dodge_slowmo_time, dodge_slowmo_scale)
+	if _slowmo(dodge_slowmo_time, dodge_slowmo_scale) and _dodge_tint:
+		_dodge_tint.call("play", dodge_slowmo_time)   # layar kebiruan selama slow-mo
 	perfect_dodge.emit(_find_enemy_near(from))
 
 
 ## Slow-mo panjang (bullet-time): dipakai perfect dodge. Timer berbasis waktu
 ## NYATA (ignore_time_scale) supaya durasinya tepat walau dunia diperlambat.
-func _slowmo(time: float, scale: float) -> void:
+func _slowmo(time: float, scale: float) -> bool:
 	if time <= 0.0 or scale >= 1.0:
-		return
+		return false
 	if Engine.time_scale < 1.0:
-		return   # slow-mo lain sedang berjalan
+		return false   # slow-mo lain sedang berjalan
 	Engine.time_scale = scale
 	get_tree().create_timer(time, false, false, true).timeout.connect(_end_hitstop)
+	return true
 
 
 ## Freeze dunia sejenak (hitstop parry): tajam & sekejap (beda dengan slow-mo
@@ -946,4 +990,5 @@ func _respawn() -> void:
 	global_position = _respawn_pos
 	velocity = Vector3.ZERO
 	_enter_state(State.FREE)
+	_guard.reset()
 	hp_changed.emit(hp, max_hp)

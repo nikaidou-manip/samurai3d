@@ -82,10 +82,10 @@ const COMBO := [
 @export var sprint_anim_speed := 1.5
 
 @export_group("Stamina")
-@export var max_stamina := 100.0
+@export var max_stamina := 200.0
 @export var sprint_stamina_drain := 12.0   ## kurang per detik saat lari (sprint) sambil gerak
-@export var dash_stamina_cost := 25.0      ## biaya sekali dash (darat / udara)
-@export var stamina_regen := 18.0          ## isi ulang per detik saat tidak dipakai
+@export var dash_stamina_cost := 15.0      ## biaya sekali dash (darat / udara)
+@export var stamina_regen := 25.0          ## isi ulang per detik saat tidak dipakai
 @export var stamina_regen_delay := 0.6     ## jeda (detik) setelah pemakaian sebelum regen mulai
 
 @export_group("Dash")
@@ -130,7 +130,7 @@ var state: State = State.FREE
 var state_t := 0.0
 var dash_cd := 0.0
 var skill_cd := 0.0
-var stamina := 100.0
+var stamina := 200.0
 var _stamina_regen_timer := 0.0
 var combo_idx := 0
 var invulnerable := false

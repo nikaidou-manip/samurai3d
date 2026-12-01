@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://bhkwxrwi8d51c"]
 
 [ext_resource type="Script" uid="uid://myk0dym7me2p" path="res://main_menu.gd" id="1_06t4h"]
-[ext_resource type="Texture2D" uid="uid://bleqgxbwcyr4e" path="res://assets/background/8fad8143c22de6d07e9f84d10a395573.jpg" id="2_fu7sn"]
+[ext_resource type="Texture2D" uid="uid://bbeqj5t7htvae" path="res://assets/background/jaran.jpeg" id="2_fu7sn"]
 [ext_resource type="Texture2D" uid="uid://tvie7fov6yg8" path="res://assets/ireng.jpg" id="3_jix8l"]
 
 [node name="Main Menu" type="Node2D"]
@@ -16,20 +16,20 @@ offset_bottom = 40.0
 [node name="Start" type="Button" parent="Button Manager"]
 z_index = 1
 layout_mode = 0
-offset_left = 971.0
-offset_top = 210.0
-offset_right = 1211.0
-offset_bottom = 280.0
+offset_left = 921.9233
+offset_top = 214.83582
+offset_right = 1161.9233
+offset_bottom = 284.83582
 text = "Start
 "
 
 [node name="Settings" type="Button" parent="Button Manager"]
 z_index = 1
 layout_mode = 0
-offset_left = 971.0
-offset_top = 320.0
-offset_right = 1211.0
-offset_bottom = 390.0
+offset_left = 921.9233
+offset_top = 324.83582
+offset_right = 1161.9233
+offset_bottom = 394.83582
 text = "Settings
 "
 
@@ -37,23 +37,23 @@ text = "Settings
 z_index = 1
 texture_filter = 2
 layout_mode = 0
-offset_left = 971.0
-offset_top = 430.0
-offset_right = 1211.0
-offset_bottom = 500.0
+offset_left = 921.9233
+offset_top = 434.83582
+offset_right = 1161.9233
+offset_bottom = 504.83582
 text = "Exit"
 
 [node name="Jaran" type="Sprite2D" parent="Button Manager"]
 z_index = -1
 texture_filter = 1
-position = Vector2(635.00006, 363.99997)
-scale = Vector2(1.7687075, 1.804878)
+position = Vector2(711, 397.00003)
+scale = Vector2(0.24786313, 0.252932)
 texture = ExtResource("2_fu7sn")
 
 [node name="Ireng" type="Sprite2D" parent="Button Manager"]
 modulate = Color(1, 1, 1, 0.39607844)
 texture_filter = 1
-position = Vector2(1091.5317, 367.1392)
+position = Vector2(1042.4551, 371.975)
 rotation = 1.5707964
 scale = Vector2(1.1031929, 0.59640104)
 texture = ExtResource("3_jix8l")

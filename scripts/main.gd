@@ -15,12 +15,10 @@ func _ready() -> void:
 	_key("move_right", KEY_D)
 	_key("run", KEY_SHIFT)
 	_key("jump", KEY_SPACE)
-	_key("dash", KEY_CTRL)
-	_key("dash", KEY_Q)
 	_key("block", KEY_F)
 	_key("skill", KEY_E)
 	_mouse("attack", MOUSE_BUTTON_LEFT)
-	_mouse("block", MOUSE_BUTTON_RIGHT)
+	_mouse("dash", MOUSE_BUTTON_RIGHT)
 
 	# Pasang HUD: pakai hud.tscn kalau ada dan valid; kalau tidak (file hilang,
 	# salah versi, atau tekstur potret kurang), hud.gd merakit sendiri semua

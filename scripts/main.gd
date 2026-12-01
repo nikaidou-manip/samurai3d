@@ -4,6 +4,7 @@ extends Node3D
 ## jadi tidak perlu setup node tambahan di editor.
 
 const PauseMenu := preload("res://scripts/pause_menu.gd")
+const HUDScript := preload("res://scripts/hud.gd")
 const HUD_SCENE_PATH := "res://hud.tscn"
 
 
@@ -21,13 +22,14 @@ func _ready() -> void:
 	_mouse("attack", MOUSE_BUTTON_LEFT)
 	_mouse("block", MOUSE_BUTTON_RIGHT)
 
-	# Pasang HUD dari hud.tscn. File harus ada di folder paling luar project
-	# (res://hud.tscn, sejajar main.tscn). Kalau path-nya beda, ubah HUD_SCENE_PATH.
+	# Pasang HUD: pakai hud.tscn kalau ada dan valid; kalau tidak (file hilang,
+	# salah versi, atau tekstur potret kurang), hud.gd merakit sendiri semua
+	# node-nya lewat kode — lihat scripts/hud.gd.
 	var hud_scene: PackedScene = load(HUD_SCENE_PATH)
-	if hud_scene:
+	if hud_scene and hud_scene.can_instantiate():
 		add_child(hud_scene.instantiate())
 	else:
-		push_error("HUD tidak terpasang: %s tidak ketemu. Taruh hud.tscn di folder utama project (sejajar main.tscn) atau ubah HUD_SCENE_PATH di main.gd." % HUD_SCENE_PATH)
+		add_child(HUDScript.new())
 
 	# Pasang menu pause (pemicunya tombol ESC).
 	add_child(PauseMenu.new())

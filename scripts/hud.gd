@@ -1,44 +1,190 @@
 extends CanvasLayer
-## HUD pakai scene (hud.tscn): layout, warna, ukuran, ikon, gambar semua diatur
-## di editor lewat node — script ini hanya mengisi nilai (HP, cooldown, hit).
+## HUD pixel-art pakai asset "assets/helt bar": bar merah = HP, kuning = stamina.
 ##
-## Node diambil pakai %NamaUnik. Caranya: klik kanan node di scene dock ->
-## "Access as Unique Name", lalu di script panggil dengan %NamaNode.
-## Keuntungannya: kalau node dipindah/di-rename, script tidak rusak
-## (beda dengan get_node("TopLeft/HPBar") yang pakai path).
+## HUD ini RAKIT SENDIRI lewat kode (pola sama dengan pause_menu.gd), jadi TIDAK
+## tergantung hud.tscn lagi. Perilakunya:
+## - Kalau hud.tscn versi baru terpasang (ada node "Bars" + unique name),
+##   script ini cuma mengisi nilai ke node scene itu.
+## - Selain itu (scene lama, scene hilang, atau salah versi), script ini
+##   MEMBONGKAR sisa UI lama lalu merakit HUD baru sendiri, lengkap dengan
+##   bar tekstur helt bar + ring profil + ikon muka samurai.
+##
+## Semua node buatan kode pakai mouse_filter IGNORE supaya event mouse
+## (termasuk motion buat kamera) tidak pernah tertelan UI.
+##
+## Nilai datang dari sinyal player: hp_changed, stamina_changed, hit_landed.
 
-@onready var _hp_label: Label = %HPLabel
-@onready var _hp_bar: ProgressBar = %HPBar
-@onready var _dash_bar: ProgressBar = %DashBar
-@onready var _skill_bar: ProgressBar = %SkillBar
-@onready var _info: Label = %InfoLabel
+const TEX_BG := "res://assets/helt bar/bg .png"
+const TEX_RED := "res://assets/helt bar/red .png"
+const TEX_YELOW := "res://assets/helt bar/yelow .png"
+const TEX_FRAME := "res://assets/helt bar/frame ring and health .png"
+const TEX_RING := "res://assets/helt bar/ring profile up .png"
+const TEX_FACE := "res://assets/muka samurai.png"
+
+const HP_SRC := Rect2(24, 23, 60, 12)    # area fill merah di red.png
+const ST_SRC := Rect2(30, 35, 52, 5)     # area fill kuning di yelow.png
+const FACE_RECT := Rect2(8, 20, 24, 24)  # posisi ikon wajah di dalam ring
 
 var player  # dicari otomatis lewat group "player"
+
+var _hp_bar: Range
+var _stamina_bar: Range
+var _info: Label
 
 var _hits := 0
 var _hit_timer := 0.0
 
 
 func _ready() -> void:
-	# Validasi: script ini butuh node dari hud.tscn. Kalau HUD di main.tscn masih
-	# node CanvasLayer kosong (versi lama) atau node belum di-set "Access as
-	# Unique Name", %NamaNode di bawah tidak ketemu dan bernilai null.
-	if _hp_label == null or _hp_bar == null or _dash_bar == null or _skill_bar == null or _info == null:
-		push_error("""HUD: node scene tidak ketemu (%HPLabel / %HPBar / %DashBar / %SkillBar / %InfoLabel).
-Pastikan node HUD di main.tscn adalah instance hud.tscn (punya anak TopLeft dan HelpLabel),
-bukan CanvasLayer kosong, dan tiap node penting sudah klik kanan -> Access as Unique Name.""")
-		return  # berhenti di sini supaya tidak muncul error null berulang tiap frame
+	if has_node("Bars") and get_node_or_null("%HPBar") != null:
+		_bind_from_scene()
+	else:
+		_build_hud()
+	_connect_player()
+
+
+func _bind_from_scene() -> void:
+	# hud.tscn versi baru terpasang: node-nya pakai "Access as Unique Name".
+	_hp_bar = get_node_or_null("%HPBar")
+	_stamina_bar = get_node_or_null("%StaminaBar")
+	_info = get_node_or_null("%InfoLabel")
+	if _hp_bar == null or _stamina_bar == null or _info == null:
+		_build_hud()
+
+
+func _build_hud() -> void:
+	# Bongkar sisa UI scene lama biar tidak dobel (ProgressBar versi lama dll).
+	for c in get_children():
+		remove_child(c)
+		c.free()
+
+	var bars := Control.new()
+	bars.name = "Bars"
+	bars.position = Vector2(20, 20)
+	bars.size = Vector2(360, 192)
+	bars.scale = Vector2(3, 3)
+	bars.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bars)
+
+	_tex_rect(bars, "BG", _load_tex(TEX_BG), Rect2(0, 0, 120, 64))
+
+	var red := _load_tex(TEX_RED)
+	var yelow := _load_tex(TEX_YELOW)
+	if red != null and yelow != null:
+		_hp_bar = _tex_bar(bars, "HPBar", red, HP_SRC)
+		_stamina_bar = _tex_bar(bars, "StaminaBar", yelow, ST_SRC)
+	else:
+		# Asset tekstur tidak ketemu: pakai bar polos, sistem tetap jalan.
+		push_warning("HUD: tekstur helt bar tidak ketemu, pakai bar polos. Cek folder res://assets/helt bar/")
+		_hp_bar = _plain_bar(bars, "HPBar", HP_SRC, Color(0.67, 0.2, 0.2), Color(0.1, 0.08, 0.1))
+		_stamina_bar = _plain_bar(bars, "StaminaBar", ST_SRC, Color(0.98, 0.95, 0.21), Color(0.16, 0.13, 0.05))
+
+	_tex_rect(bars, "Frame", _load_tex(TEX_FRAME), Rect2(0, 0, 120, 64))
+	var face := _load_tex(TEX_FACE)
+	if face != null:
+		_tex_rect(bars, "PortraitFace", face, FACE_RECT)
+	else:
+		push_warning("HUD: %s tidak ketemu, potret samurai dilewati." % TEX_FACE)
+	_tex_rect(bars, "PortraitRing", _load_tex(TEX_RING), Rect2(0, 0, 120, 64))
+
+	var info := Label.new()
+	info.name = "InfoLabel"
+	info.position = Vector2(20, 224)
+	info.size = Vector2(400, 28)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_theme_color_override("font_color", Color(1, 0.9, 0.4, 1))
+	add_child(info)
+	_info = info
+
+	var help := Label.new()
+	help.name = "HelpLabel"
+	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	help.offset_left = 20
+	help.offset_top = -230
+	help.offset_right = 430
+	help.offset_bottom = -20
+	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
+	help.text = "WASD gerak      Shift lari      Space lompat\nCtrl / Q dash      F blok      E skill AoE\nKlik kiri serang      Klik kanan blok      ESC pause"
+	add_child(help)
+
+
+func _load_tex(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
+
+
+func _tex_rect(parent: Node, node_name: String, tex: Texture2D, rect: Rect2) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.name = node_name
+	tr.position = rect.position
+	tr.size = rect.size
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.texture = tex
+	parent.add_child(tr)
+	return tr
+
+
+func _tex_bar(parent: Node, node_name: String, atlas_tex: Texture2D, src: Rect2) -> TextureProgressBar:
+	var tp := TextureProgressBar.new()
+	tp.name = node_name
+	tp.position = src.position
+	tp.size = src.size
+	tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tp.max_value = 100.0
+	tp.value = 100.0
+	var at := AtlasTexture.new()
+	at.atlas = atlas_tex
+	at.region = src
+	tp.texture_progress = at
+	parent.add_child(tp)
+	return tp
+
+
+func _plain_bar(parent: Node, node_name: String, rect: Rect2, fill: Color, back: Color) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.name = node_name
+	pb.position = rect.position
+	pb.size = rect.size
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.max_value = 100.0
+	pb.value = 100.0
+	pb.show_percentage = false
+	var sb_back := StyleBoxFlat.new()
+	sb_back.bg_color = back
+	pb.add_theme_stylebox_override("background", sb_back)
+	var sb_fill := StyleBoxFlat.new()
+	sb_fill.bg_color = fill
+	pb.add_theme_stylebox_override("fill", sb_fill)
+	parent.add_child(pb)
+	return pb
+
+
+func _connect_player() -> void:
 	player = get_tree().get_first_node_in_group("player")
 	if player:
 		player.hp_changed.connect(_on_hp_changed)
+		player.stamina_changed.connect(_on_stamina_changed)
 		player.hit_landed.connect(_on_hit)
 		_on_hp_changed(player.hp, player.max_hp)
+		_on_stamina_changed(player.stamina, player.max_stamina)
 
 
 func _on_hp_changed(hp: int, max_hp: int) -> void:
+	if _hp_bar == null:
+		return
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = hp
-	_hp_label.text = "HP %d / %d" % [hp, max_hp]
+
+
+func _on_stamina_changed(stamina: float, max_stamina: float) -> void:
+	if _stamina_bar == null:
+		return
+	_stamina_bar.max_value = max_stamina
+	_stamina_bar.value = stamina
 
 
 func _on_hit() -> void:
@@ -49,11 +195,8 @@ func _on_hit() -> void:
 func _process(delta: float) -> void:
 	if player == null:
 		return
-	_dash_bar.max_value = player.dash_cooldown
-	_dash_bar.value = player.dash_cooldown - player.dash_cd
-	_skill_bar.max_value = player.skill_cooldown
-	_skill_bar.value = player.skill_cooldown - player.skill_cd
 	_hit_timer -= delta
 	if _hit_timer <= 0.0:
 		_hits = 0
-	_info.text = ("Hit x%d" % _hits) if _hits > 0 else ""
+	if _info != null:
+		_info.text = ("Hit x%d" % _hits) if _hits > 0 else ""

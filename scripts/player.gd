@@ -1,5 +1,6 @@
 extends CharacterBody3D
 ## Player third-person: run, jump, dash, combo attack (3 hit), block.
+## Punya stamina: sprint & dash memakai stamina, regen otomatis setelah jeda.
 ##
 ## Karakter: samurai (assets/samurai). Model diambil dari idle.fbx (node Pivot/Model di player.tscn),
 ## animasi dari FBX lain digabung saat runtime ke satu AnimationPlayer.
@@ -7,6 +8,7 @@ extends CharacterBody3D
 ## - Gerak maju (root motion) clip serangan dibaca dari tulang Hips lalu diterapkan ke CharacterBody3D.
 
 signal hp_changed(hp: int, max_hp: int)
+signal stamina_changed(stamina: float, max_stamina: float)
 signal hit_landed
 signal perfect_parry(attacker: Node)
 signal perfect_dodge(attacker: Node)
@@ -79,6 +81,13 @@ const COMBO := [
 @export var walk_anim_speed := 1.0
 @export var sprint_anim_speed := 1.5
 
+@export_group("Stamina")
+@export var max_stamina := 100.0
+@export var sprint_stamina_drain := 12.0   ## kurang per detik saat lari (sprint) sambil gerak
+@export var dash_stamina_cost := 25.0      ## biaya sekali dash (darat / udara)
+@export var stamina_regen := 18.0          ## isi ulang per detik saat tidak dipakai
+@export var stamina_regen_delay := 0.6     ## jeda (detik) setelah pemakaian sebelum regen mulai
+
 @export_group("Dash")
 @export var dash_speed := 30.0                ## dash darat (gerak lewat kode, pose dari dash_ground.fbx)
 @export var dash_time := 0.35
@@ -121,6 +130,8 @@ var state: State = State.FREE
 var state_t := 0.0
 var dash_cd := 0.0
 var skill_cd := 0.0
+var stamina := 100.0
+var _stamina_regen_timer := 0.0
 var combo_idx := 0
 var invulnerable := false
 var facing := Vector3.FORWARD
@@ -164,6 +175,7 @@ func _ready() -> void:
 	_setup_camera()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hp_changed.emit(hp, max_hp)
+	stamina_changed.emit(stamina, max_stamina)
 
 
 func is_dead() -> bool:
@@ -449,6 +461,7 @@ func _jump_anim_speed() -> float:
 func _physics_process(delta: float) -> void:
 	dash_cd = maxf(0.0, dash_cd - delta)
 	skill_cd = maxf(0.0, skill_cd - delta)
+	_update_stamina(delta)
 	state_t += delta
 	if is_on_floor():
 		_air_dashes_used = 0
@@ -483,6 +496,24 @@ func _physics_process(delta: float) -> void:
 		_pivot.rotation.y = lerp_angle(_pivot.rotation.y, target_yaw, 1.0 - exp(-turn_speed * delta))
 
 
+## Stamina berkurang saat sprint (sambil bergerak di lantai) & saat dash,
+## lalu terisi ulang setelah jeda. Sprint habis stamina = otomatis jalan biasa.
+func _update_stamina(delta: float) -> void:
+	var before := stamina
+	var moving := _input_dir().length() > 0.1
+	var sprinting := state == State.FREE and is_on_floor() and moving \
+			and Input.is_action_pressed("run") and stamina > 0.0
+	if sprinting:
+		stamina = maxf(0.0, stamina - sprint_stamina_drain * delta)
+		_stamina_regen_timer = stamina_regen_delay
+	else:
+		_stamina_regen_timer = maxf(0.0, _stamina_regen_timer - delta)
+		if _stamina_regen_timer <= 0.0 and stamina < max_stamina:
+			stamina = minf(max_stamina, stamina + stamina_regen * delta)
+	if stamina != before:
+		stamina_changed.emit(stamina, max_stamina)
+
+
 func _decel(delta: float, rate: float) -> void:
 	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(Vector3.ZERO, rate * delta)
 	velocity.x = hv.x
@@ -497,7 +528,7 @@ func _enter_state(s: State) -> void:
 # ---------------------------------------------------------------- FREE (idle / run / jump)
 
 func _state_free(delta: float, dir: Vector3, atk: bool, jmp: bool, dsh: bool, skl: bool) -> void:
-	var sprint := Input.is_action_pressed("run")
+	var sprint := Input.is_action_pressed("run") and stamina > 0.0
 	var speed := sprint_speed if sprint else walk_speed
 	var hv := Vector3(velocity.x, 0.0, velocity.z).move_toward(dir * speed, accel * delta)
 	velocity.x = hv.x
@@ -505,7 +536,7 @@ func _state_free(delta: float, dir: Vector3, atk: bool, jmp: bool, dsh: bool, sk
 	if dir.length() > 0.1:
 		facing = dir.normalized()
 
-	if dsh and dash_cd <= 0.0:
+	if dsh and dash_cd <= 0.0 and stamina >= dash_stamina_cost:
 		if is_on_floor():
 			_start_dash(dir, false)
 			return
@@ -552,6 +583,9 @@ func _start_dash(dir: Vector3, air := false) -> void:
 	_dash_dir = dir.normalized() if dir.length() > 0.1 else facing
 	facing = _dash_dir
 	dash_cd = dash_cooldown
+	stamina = maxf(0.0, stamina - dash_stamina_cost)
+	_stamina_regen_timer = stamina_regen_delay
+	stamina_changed.emit(stamina, max_stamina)
 	_dash_is_air = air
 	invulnerable = true
 	velocity.y = 0.0
@@ -607,7 +641,7 @@ func _state_attack(delta: float, dir: Vector3, atk: bool, jmp: bool, dsh: bool, 
 		_spawn_impact(c["impact"])
 
 	if frac >= c["cancel"]:
-		if dsh and dash_cd <= 0.0:
+		if dsh and dash_cd <= 0.0 and stamina >= dash_stamina_cost:
 			_start_dash(dir, false)
 			return
 		if skl and skill_cd <= 0.0:
@@ -689,7 +723,7 @@ func _start_block() -> void:
 
 func _state_block(delta: float, dir: Vector3, dsh: bool) -> void:
 	_decel(delta, 30.0)
-	if dsh and dash_cd <= 0.0:
+	if dsh and dash_cd <= 0.0 and stamina >= dash_stamina_cost:
 		_start_dash(dir, false)
 		return
 	if not Input.is_action_pressed("block") and state_t > 0.15:

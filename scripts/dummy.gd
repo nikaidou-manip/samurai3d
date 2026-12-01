@@ -15,6 +15,7 @@ extends CharacterBody3D
 @export var jarak_wander := 10.0      ## seberapa jauh boleh jauh dari titik spawn
 
 const CLEAR := Color(1.0, 0.05, 0.05, 0.0)
+const LIGHT_INDICATOR_PATH := "res://scenes/light_indicator.tscn"
 
 var hp := 60
 var dead := false
@@ -27,6 +28,7 @@ var _overlay: StandardMaterial3D
 var _tween: Tween
 var _wander_arah := Vector3.ZERO
 var _wander_timer := 0.0
+var _indicator: Node3D                 ## cahaya telegraph saat windup (light_indicator.tscn)
 
 @onready var _label: Label3D = $Label3D
 @onready var _body: Node3D = $Body
@@ -169,9 +171,11 @@ func _begin_windup() -> void:
 	# menekuk (squash) sebelum melompat
 	var tw := create_tween()
 	tw.tween_property(_body, "scale", Vector3(1.15, 0.8, 1.15), windup_time)
+	_spawn_indicator()
 
 func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 	_set_color_tween(CLEAR, 0.25)
+	_kill_indicator()   # telegraph selesai: serangan dilepas
 	velocity.y = 3.5  # slime melompat saat menyerang
 	var tw := create_tween()
 	tw.tween_property(_body, "scale", Vector3(0.9, 1.25, 0.9), 0.08)
@@ -181,6 +185,42 @@ func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 	var forward := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
 	if dist <= attack_range + 0.5 and dist > 0.01 and forward.dot(to_p / dist) > 0.3:
 		_player.take_damage(attack_damage, global_position, 8.0)
+
+
+## Dipanggil oleh player saat PERFECT PARRY: serangan musuh terpental balik,
+## slime kena stagger panjang (kalah duel). Bisa dipanggil kapan pun untuk
+## menggagalkan serangan musuh secara paksa.
+func stagger(long := 1.1) -> void:
+	if dead:
+		return
+	_kill_indicator()
+	_body.scale = Vector3.ONE
+	_state = "stun"
+	_timer = long
+	_atk_cd = maxf(_atk_cd, 1.5)
+	_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.8)
+	_set_color_tween(CLEAR, 0.4)
+
+
+## Pasang cahaya telegraph (light_indicator.tscn) di atas slime saat windup.
+## Sistemnya universal: musuh baru tinggal panggil fungsi ini di awal windup.
+func _spawn_indicator() -> void:
+	_kill_indicator()
+	var scene := load(LIGHT_INDICATOR_PATH) as PackedScene
+	if scene == null:
+		push_warning("[dummy] light_indicator.tscn tidak ditemukan")
+		return
+	var fx := scene.instantiate()
+	fx.set("windup", windup_time)
+	add_child(fx)
+	_indicator = fx
+
+
+## Matikan indikator bila serangan batal (kena stagger/die).
+func _kill_indicator() -> void:
+	if _indicator and is_instance_valid(_indicator):
+		_indicator.call("kill")
+	_indicator = null
 
 func take_damage(amount: int, from: Vector3, knock := 5.0) -> void:
 	if dead:
@@ -195,6 +235,7 @@ func take_damage(amount: int, from: Vector3, knock := 5.0) -> void:
 		velocity.z += push.z
 	if _state == "windup":
 		_body.scale = Vector3.ONE
+		_kill_indicator()   # serangan digagalkan: telegraph padam
 		_state = "stun"
 		_timer = 0.35
 		_overlay.albedo_color = Color(1.0, 1.0, 1.0, 0.8)
@@ -204,6 +245,7 @@ func take_damage(amount: int, from: Vector3, knock := 5.0) -> void:
 
 func _die() -> void:
 	dead = true
+	_kill_indicator()
 	_label.visible = false
 	_col.set_deferred("disabled", true)
 	if _tween:

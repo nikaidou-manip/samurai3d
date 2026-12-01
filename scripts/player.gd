@@ -8,6 +8,8 @@ extends CharacterBody3D
 
 signal hp_changed(hp: int, max_hp: int)
 signal hit_landed
+signal perfect_parry(attacker: Node)
+signal perfect_dodge(attacker: Node)
 
 enum State { FREE, ATTACK, DASH, BLOCK, SKILL, DEAD }
 
@@ -25,6 +27,8 @@ const ANIM_FILES := {
 }
 const SHOCKWAVE_PATH := "res://scenes/shockwave.tscn"
 const IMPACT_PATH := "res://scenes/impact.tscn"
+const PARRY_SPARK_PATH := "res://scenes/parry_spark.tscn"
+const DODGE_FX_PATH := "res://scenes/dodge_fx.tscn"
 ## Tidak ada clip power-up untuk samurai: skill AoE memakai clip attack3 (tebasan melompat ke bawah).
 const SKILL_CLIP := "stomp"
 const SKILL_HIT_FRAC := 0.60   ## ledakan AoE saat tebasan menghantam (sekitar 0.75 dtk dari 1.23 dtk)
@@ -88,6 +92,14 @@ const COMBO := [
 @export var max_hp := 100
 @export var auto_aim_range := 4.0
 @export var block_anim_speed := 1.5
+
+@export_group("Perfect")
+@export var parry_window := 0.16          ## tekan F tepat sebelum kena = perfect parry
+@export var parry_reward_damage := 3      ## damage balikan ke penyerang (stagger lawan)
+@export var parry_reward_knockback := 9.0  ## dorongan balikan ke penyerang
+@export var hitstop_time := 0.09          ## lama freeze dunia (detik real)
+@export var hitstop_scale := 0.05         ## skala waktu saat freeze (slow-mo kencang)
+@export var show_popup := true            ## HUD menampilkan tulisan PERFECT
 
 @export_group("AoE Skill")
 @export var skill_anim_speed := 0.8           ## clip attack3 1.23s -> ~1.5s (lebih lambat = ada waktu charge)
@@ -746,13 +758,26 @@ func _skill_burst() -> void:
 
 # ---------------------------------------------------------------- damage / death
 
+## Dua jalan sempurna (ala game action modern):
+## - PERFECT PARRY: kena serangan di dekat awal blok (tekan F tepat waktu): damage 0,
+##   penyerang ter-stagger (dipantulkan), VFX percikan emas di depan + hitstop.
+## - PERFECT DODGE: kena serangan saat i-frame dash: damage 0, VFX partikel biru
+##   searah dash + hitstop singkat.
+## Blok biasa (damage x0.15) tetap berlaku setelah window parry lewat.
 func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
-	if state == State.DEAD or invulnerable:
+	if state == State.DEAD:
+		return
+	if invulnerable:
+		if state == State.DASH:
+			_do_perfect_dodge(from)   # kena serangan saat i-frame dash = perfect dodge
 		return
 	var to := _flat(from - global_position)
 	var blocked := false
 	if state == State.BLOCK and to.length() > 0.01 and facing.dot(to.normalized()) > 0.2:
 		blocked = true
+	if blocked and state_t <= parry_window:   # state_t = sejak blok ditekan
+		_do_perfect_parry(from)
+		return
 	if blocked:
 		amount = maxi(1, int(amount * 0.15))
 		knock *= 0.3
@@ -773,6 +798,82 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 	hp_changed.emit(hp, max_hp)
 	if hp <= 0:
 		_die()
+
+
+## PERFECT PARRY: semua damage diblok sempurna. Penyerang dipantulkan (kalau
+## menyediakan stagger()/take_damage), VFX percikan di depan, hitstop slow-mo.
+func _do_perfect_parry(from: Vector3) -> void:
+	_shake = maxf(_shake, 0.8)
+	_hitstop()
+	_spawn_parry_spark(from)
+	var attacker := _find_enemy_near(from)
+	if attacker:
+		attacker.take_damage(parry_reward_damage, global_position, parry_reward_knockback)
+		if attacker.has_method("stagger"):
+			attacker.stagger()
+	perfect_parry.emit(attacker)
+
+
+## PERFECT DODGE: damage diblok i-frame; VFX partikel searah dash + hitstop.
+func _do_perfect_dodge(from: Vector3) -> void:
+	_shake = maxf(_shake, 0.4)
+	_hitstop()
+	_spawn_dodge_fx()
+	perfect_dodge.emit(_find_enemy_near(from))
+
+
+## Freeze dunia sejenak (hitstop): time_scale diturunkan lalu dipulihkan lewat
+## timer berbasis waktu NYATA (ignore_time_scale) supaya durasinya tepat.
+func _hitstop() -> void:
+	if hitstop_time <= 0.0:
+		return
+	if Engine.time_scale < 1.0:
+		return   # hitstop lain sedang berjalan
+	Engine.time_scale = hitstop_scale
+	get_tree().create_timer(hitstop_time, false, false, true).timeout.connect(_end_hitstop)
+
+
+func _end_hitstop() -> void:
+	Engine.time_scale = 1.0
+
+
+## Penyerang terdekat di arah pandang (dipakai balasan perfect parry/dodge).
+func _find_enemy_near(from: Vector3) -> Node:
+	var best: Node = null
+	var best_d := 3.5
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.dead:
+			continue
+		var to := _flat((e as Node3D).global_position - global_position)
+		var d := to.length()
+		if d < best_d and facing.dot(to / maxf(d, 0.01)) > 0.2:
+			best = e
+			best_d = d
+	return best
+
+
+## VFX percikan parry di depan player (arah `from`), menghadap penyerang.
+func _spawn_parry_spark(from: Vector3) -> void:
+	var scene := load(PARRY_SPARK_PATH) as PackedScene
+	if scene == null:
+		return
+	var fx := scene.instantiate()
+	var dir := _flat(from - global_position)
+	var yaw := rad_to_deg(atan2(dir.x, dir.z)) if dir.length() > 0.01 else rad_to_deg(atan2(facing.x, facing.z))
+	fx.set("yaw_deg", yaw)
+	get_parent().add_child(fx)
+	(fx as Node3D).global_position = global_position
+
+
+## VFX partikel perfect dodge searah dash.
+func _spawn_dodge_fx() -> void:
+	var scene := load(DODGE_FX_PATH) as PackedScene
+	if scene == null:
+		return
+	var fx := scene.instantiate()
+	fx.set("yaw_deg", rad_to_deg(atan2(_dash_dir.x, _dash_dir.z)))
+	get_parent().add_child(fx)
+	(fx as Node3D).global_position = global_position
 
 
 func _die() -> void:

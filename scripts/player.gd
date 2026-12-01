@@ -95,10 +95,12 @@ const COMBO := [
 
 @export_group("Perfect")
 @export var parry_window := 0.16          ## tekan F tepat sebelum kena = perfect parry
-@export var parry_reward_damage := 3      ## damage balikan ke penyerang (stagger lawan)
+@export var parry_reflect_frac := 0.5    ## damage balikan = FRAKSI dari damage serangan musuh (0.5 = setengah)
 @export var parry_reward_knockback := 9.0  ## dorongan balikan ke penyerang
-@export var hitstop_time := 0.09          ## lama freeze dunia (detik real)
-@export var hitstop_scale := 0.05         ## skala waktu saat freeze (slow-mo kencang)
+@export var hitstop_time := 0.09          ## lama freeze dunia saat PARRY (detik real, tajam & sekejap)
+@export var hitstop_scale := 0.05         ## skala waktu saat freeze parry (slow-mo kencang)
+@export var dodge_slowmo_time := 0.55     ## lama slow-mo saat PERFECT DODGE (detik real, lebih panjang)
+@export var dodge_slowmo_scale := 0.35    ## skala waktu slow-mo dodge (0.35 = dunia 35% kecepatan)
 @export var show_popup := true            ## HUD menampilkan tulisan PERFECT
 
 @export_group("AoE Skill")
@@ -759,10 +761,12 @@ func _skill_burst() -> void:
 # ---------------------------------------------------------------- damage / death
 
 ## Dua jalan sempurna (ala game action modern):
-## - PERFECT PARRY: kena serangan di dekat awal blok (tekan F tepat waktu): damage 0,
-##   penyerang ter-stagger (dipantulkan), VFX percikan emas di depan + hitstop.
-## - PERFECT DODGE: kena serangan saat i-frame dash: damage 0, VFX partikel biru
-##   searah dash + hitstop singkat.
+## - PERFECT PARRY: tekan F tepat waktu: damage 0, musuh kena damage balikan
+##   SETENGAH dari damage serangannya sendiri + ter-stagger (kalah duel),
+##   VFX percikan emas + hitstop sekejap.
+## - PERFECT DODGE: kena serangan saat i-frame dash: damage 0, dunia masuk
+##   SLOW-MO beberapa detik ala bullet-time (window serang balik),
+##   VFX partikel biru searah dash.
 ## Blok biasa (damage x0.15) tetap berlaku setelah window parry lewat.
 func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 	if state == State.DEAD:
@@ -776,7 +780,7 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 	if state == State.BLOCK and to.length() > 0.01 and facing.dot(to.normalized()) > 0.2:
 		blocked = true
 	if blocked and state_t <= parry_window:   # state_t = sejak blok ditekan
-		_do_perfect_parry(from)
+		_do_perfect_parry(from, amount)
 		return
 	if blocked:
 		amount = maxi(1, int(amount * 0.15))
@@ -800,30 +804,45 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 		_die()
 
 
-## PERFECT PARRY: semua damage diblok sempurna. Penyerang dipantulkan (kalau
-## menyediakan stagger()/take_damage), VFX percikan di depan, hitstop slow-mo.
-func _do_perfect_parry(from: Vector3) -> void:
+## PERFECT PARRY: damage player 0. Penyerang kena damage balikan = SETENGAH
+## dari damage serangannya sendiri (parry_reflect_frac) + dipantulkan (kalau
+## menyediakan stagger()/take_damage), VFX percikan emas, hitstop sekejap.
+func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 	_shake = maxf(_shake, 0.8)
 	_hitstop()
 	_spawn_parry_spark(from)
 	var attacker := _find_enemy_near(from)
 	if attacker:
-		attacker.take_damage(parry_reward_damage, global_position, parry_reward_knockback)
+		var reflect := maxi(1, int(round(incoming * parry_reflect_frac)))
+		attacker.take_damage(reflect, global_position, parry_reward_knockback)
 		if attacker.has_method("stagger"):
 			attacker.stagger()
 	perfect_parry.emit(attacker)
 
 
-## PERFECT DODGE: damage diblok i-frame; VFX partikel searah dash + hitstop.
+## PERFECT DODGE: damage 0 + dunia slow-mo beberapa detik ala bullet-time
+## (lebih panjang & lembut dari hitstop parry) -- jendela sempurna buat
+## membalas serangan. VFX partikel searah dash.
 func _do_perfect_dodge(from: Vector3) -> void:
 	_shake = maxf(_shake, 0.4)
-	_hitstop()
 	_spawn_dodge_fx()
+	_slowmo(dodge_slowmo_time, dodge_slowmo_scale)
 	perfect_dodge.emit(_find_enemy_near(from))
 
 
-## Freeze dunia sejenak (hitstop): time_scale diturunkan lalu dipulihkan lewat
-## timer berbasis waktu NYATA (ignore_time_scale) supaya durasinya tepat.
+## Slow-mo panjang (bullet-time): dipakai perfect dodge. Timer berbasis waktu
+## NYATA (ignore_time_scale) supaya durasinya tepat walau dunia diperlambat.
+func _slowmo(time: float, scale: float) -> void:
+	if time <= 0.0 or scale >= 1.0:
+		return
+	if Engine.time_scale < 1.0:
+		return   # slow-mo lain sedang berjalan
+	Engine.time_scale = scale
+	get_tree().create_timer(time, false, false, true).timeout.connect(_end_hitstop)
+
+
+## Freeze dunia sejenak (hitstop parry): tajam & sekejap (beda dengan slow-mo
+## dodge). Timer berbasis waktu NYATA (ignore_time_scale).
 func _hitstop() -> void:
 	if hitstop_time <= 0.0:
 		return

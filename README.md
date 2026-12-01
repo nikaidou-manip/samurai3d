@@ -77,3 +77,11 @@ Tombol input didaftarkan lewat kode di `main.gd`. UI HUD dibuat lewat kode di `h
 - `shaders/sky_sunset.gdshader`: langit sunset prosedural (gradient, matahari mengikuti rotasi node `Sun`, awan bergerak).
 - `shaders/foliage_wind.gdshader`: daun bergoyang tertiup angin (dipasang otomatis; matikan lewat `wind_enabled`).
 - `Environment` di `main.tscn`: tonemap ACES, glow, SSAO, fog senja, sedikit color grading. `Sun` diturunkan ke golden hour.
+
+## Guard Point, indicator, dan efek perfect dodge
+- **Guard Point (GP)** (`scripts/guard_points.gd`, dipakai `player.gd`): tiap block ditekan = -1 GP, tiap 1 detik block ditahan = -1 GP.
+  GP habis saat ditahan = guard break (lepas tombol dulu baru bisa block lagi). **Perfect parry** mengembalikan GP yang dipakai block itu.
+  GP juga regen pelan saat tidak block. Semua angka bisa diubah di Inspector Player (grup *Guard Point*). Tampil sebagai pip di HUD.
+- **Light indicator** (`scripts/light_indicator.gd`): garis telegraph dibuat lebih panjang (11 m) dan lebih tipis (3,5 cm), tebal konstan dengan ujung runcing.
+- **Perfect dodge**: slow-mo diperlama (0,55 s -> 0,9 s) dan layar jadi kebiruan lewat `shaders/dodge_tint.gdshader` + `scripts/dodge_tint.gd`
+  (matikan dengan `dodge_tint_enabled` di Player).

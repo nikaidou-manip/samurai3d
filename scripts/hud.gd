@@ -20,6 +20,7 @@ const TEX_YELOW := "res://assets/helt bar/yelow .png"
 const TEX_FRAME := "res://assets/helt bar/frame ring and health .png"
 const TEX_RING := "res://assets/helt bar/ring profile up .png"
 const TEX_FACE := "res://assets/muka samurai.png"
+const GuardBar := preload("res://scripts/guard_bar.gd")
 
 const HP_SRC := Rect2(24, 23, 60, 12)    # area fill merah di red.png
 const ST_SRC := Rect2(30, 35, 52, 5)     # area fill kuning di yelow.png
@@ -30,6 +31,7 @@ var player  # dicari otomatis lewat group "player"
 var _hp_bar: Range
 var _stamina_bar: Range
 var _info: Label
+var _guard_bar: Control
 
 var _hits := 0
 var _hit_timer := 0.0
@@ -40,7 +42,21 @@ func _ready() -> void:
 		_bind_from_scene()
 	else:
 		_build_hud()
+	_build_guard_ui()
 	_connect_player()
+
+
+## Pip Guard Point di bawah bar HP/stamina (digambar lewat kode, jadi aman untuk
+## kedua mode HUD: hud.tscn maupun rakitan sendiri).
+func _build_guard_ui() -> void:
+	_guard_bar = GuardBar.new()
+	_guard_bar.name = "GuardBar"
+	_guard_bar.position = Vector2(26, 222)
+	_guard_bar.size = Vector2(200, 16)
+	add_child(_guard_bar)
+	# geser tulisan "Hit xN" ke bawah bar guard supaya tidak bertumpuk
+	if _info != null and _info.get_parent() == self:
+		_info.position.y = maxf(_info.position.y, 250.0)
 
 
 func _bind_from_scene() -> void:
@@ -169,6 +185,11 @@ func _connect_player() -> void:
 		player.hp_changed.connect(_on_hp_changed)
 		player.stamina_changed.connect(_on_stamina_changed)
 		player.hit_landed.connect(_on_hit)
+		if player.has_signal("guard_changed"):
+			player.guard_changed.connect(_on_guard_changed)
+			player.guard_broken.connect(func() -> void: _guard_bar.call("flash", Color(1.0, 0.25, 0.2), 0.5))
+			player.guard_refunded.connect(func(_a: float) -> void: _guard_bar.call("flash", Color(1.0, 1.0, 1.0), 0.35))
+			_on_guard_changed(player.get_guard(), player.max_guard)
 		_on_hp_changed(player.hp, player.max_hp)
 		_on_stamina_changed(player.stamina, player.max_stamina)
 
@@ -185,6 +206,11 @@ func _on_stamina_changed(stamina: float, max_stamina: float) -> void:
 		return
 	_stamina_bar.max_value = max_stamina
 	_stamina_bar.value = stamina
+
+
+func _on_guard_changed(guard: float, max_guard: float) -> void:
+	if _guard_bar != null:
+		_guard_bar.call("set_values", guard, max_guard)
 
 
 func _on_hit() -> void:

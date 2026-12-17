@@ -721,10 +721,11 @@ func _do_hit(c: Dictionary) -> void:
 		if e.dead:
 			continue
 		var to := _flat(e.global_position - global_position)
-		var d := to.length()
+		var center_d := to.length()
+		var d := _edge_dist(e, center_d)   # musuh besar (boss): jarak ke tepi badan
 		if d > float(c["range"]):
 			continue
-		if d > 0.4 and facing.dot(to / d) < cos(deg_to_rad(70.0)):
+		if center_d > 0.4 and facing.dot(to / center_d) < cos(deg_to_rad(70.0)):
 			continue
 		e.take_damage(c["damage"], global_position, c["knockback"])
 		landed = true
@@ -823,7 +824,7 @@ func _skill_burst() -> void:
 		if e.dead:
 			continue
 		var to := _flat(e.global_position - global_position)
-		if to.length() <= skill_radius:
+		if _edge_dist(e, to.length()) <= skill_radius:
 			e.take_damage(skill_damage, global_position, skill_knockback)
 			landed = true
 	_shake = 1.0
@@ -942,11 +943,23 @@ func _find_enemy_near(from: Vector3) -> Node:
 		if e.dead:
 			continue
 		var to := _flat((e as Node3D).global_position - global_position)
-		var d := to.length()
-		if d < best_d and facing.dot(to / maxf(d, 0.01)) > 0.2:
+		var center_d := to.length()
+		var d := _edge_dist(e, center_d)
+		if d < best_d and facing.dot(to / maxf(center_d, 0.01)) > 0.2:
 			best = e
 			best_d = d
 	return best
+
+
+## Jarak datar ke TEPI badan musuh. Musuh besar (boss) punya `hit_radius`; musuh kecil = 0.
+func _edge_dist(e: Node, center_dist: float) -> float:
+	var r: Variant = e.get("hit_radius")
+	return maxf(0.0, center_dist - (float(r) if r != null else 0.0))
+
+
+## Getar kamera dari luar (dipakai boss saat serangan mendarat).
+func add_shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
 
 
 ## VFX percikan parry di depan player (arah `from`), menghadap penyerang.

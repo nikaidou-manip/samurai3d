@@ -85,3 +85,11 @@ Tombol input didaftarkan lewat kode di `main.gd`. UI HUD dibuat lewat kode di `h
 - **Light indicator** (`scripts/light_indicator.gd`): garis telegraph dibuat lebih panjang (11 m) dan lebih tipis (3,5 cm), tebal konstan dengan ujung runcing.
 - **Perfect dodge**: slow-mo diperlama (0,55 s -> 0,9 s) dan layar jadi kebiruan lewat `shaders/dodge_tint.gdshader` + `scripts/dodge_tint.gd`
   (matikan dengan `dodge_tint_enabled` di Player).
+
+## Challenge: boss fight
+- Menu utama punya tombol **Challenge** (di bawah Play) -> `scenes/challenge.tscn`: arena kotak polos (1 BoxMesh + collision + dinding tak terlihat) berisi Player dan boss **Punisher**.
+- **Model boss tidak ikut di repo.** Ekstrak `punisher_-_tales_of_arise.zip` ke `assets/boss/punisher/` (harus ada `scene.gltf`, `scene.bin`, `textures/`, `license.txt`), lalu commit (file `.gltf/.bin/.png` otomatis lewat Git LFS). Tanpa model, boss tampil sebagai kapsul placeholder dan tetap bisa dilawan.
+- `scripts/boss.gd`: AI boss. Idle dan jalan (kecepatan gerak disinkronkan dengan langkah kaki), 6 jurus (Fist Slam, Leap Slam, Sweep, Claw Combo; Barrage dan Rampage di fase 2), tiap pukulan didahului garis telegraph merah (`light_indicator`) sehingga bisa di-parry/dodge. Serangan area bisa dihindari dengan melompat.
+- **Poise:** perfect parry dan banyak hit menghabiskan poise -> boss berlutut (STAGGER) dan menerima damage +50%. **Fase 2** di HP 50% (mengaum + shockwave, lebih cepat, jurus baru). Player mati -> boss reset penuh. Boss kalah -> VICTORY lalu kembali ke menu.
+- `scripts/boss_hud.gd`: bar HP boss (dengan chip damage dan penanda fase 2), bar poise, banner. Semua angka (HP, damage, poise, kecepatan) ada di Inspector node `Boss`; tabel jurus ada di konstanta `ATTACKS` di `boss.gd`.
+- Kredit model: lihat `CREDITS.md` (CC-BY-NC, atribusi wajib, bukan untuk komersial).

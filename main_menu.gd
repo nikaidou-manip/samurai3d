@@ -14,6 +14,10 @@ func _process(delta: float) -> void:
 func _on_start_pressed() -> void:
 	get_tree().change_scene_to_file("res://main.tscn")
 
+# buat tombol challenge (arena boss fight)
+func _on_challenge_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/challenge.tscn")
+
 # buat tombol setting
 # func _on_settings_pressed() -> void:
 	# get_tree().change_scene_to_file()

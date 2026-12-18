@@ -23,13 +23,22 @@ offset_bottom = 284.83582
 text = "Start
 "
 
-[node name="Settings" type="Button" parent="Button Manager"]
+[node name="Challenge" type="Button" parent="Button Manager"]
 z_index = 1
 layout_mode = 0
 offset_left = 921.9233
 offset_top = 324.83582
 offset_right = 1161.9233
 offset_bottom = 394.83582
+text = "Challenge"
+
+[node name="Settings" type="Button" parent="Button Manager"]
+z_index = 1
+layout_mode = 0
+offset_left = 921.9233
+offset_top = 434.83582
+offset_right = 1161.9233
+offset_bottom = 504.83582
 text = "Settings
 "
 
@@ -38,9 +47,9 @@ z_index = 1
 texture_filter = 2
 layout_mode = 0
 offset_left = 921.9233
-offset_top = 434.83582
+offset_top = 544.83582
 offset_right = 1161.9233
-offset_bottom = 504.83582
+offset_bottom = 614.83582
 text = "Exit"
 
 [node name="Jaran" type="Sprite2D" parent="Button Manager"]
@@ -59,5 +68,6 @@ scale = Vector2(1.1031929, 0.59640104)
 texture = ExtResource("3_jix8l")
 
 [connection signal="pressed" from="Button Manager/Start" to="." method="_on_start_pressed"]
+[connection signal="pressed" from="Button Manager/Challenge" to="." method="_on_challenge_pressed"]
 [connection signal="pressed" from="Button Manager/Settings" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Button Manager/Exit" to="." method="_on_exit_pressed"]

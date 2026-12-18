@@ -123,7 +123,6 @@ func _build_hud() -> void:
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	help.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	help.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
-	help.text = "WASD gerak      Shift lari      Space lompat\nCtrl / Q dash      F blok      E skill AoE\nKlik kiri serang      Klik kanan blok      ESC pause"
 	add_child(help)
 
 

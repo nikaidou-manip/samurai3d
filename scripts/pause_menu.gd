@@ -3,8 +3,10 @@ extends CanvasLayer
 ## Tinggal dimuat dari main.gd (add_child), tidak perlu setup node di editor.
 
 const MAIN_MENU_SCENE := "res://main_menu.tscn"
+const SettingsMenu := preload("res://scripts/settings_menu.gd")
 
 var _root: Control
+var _settings  # CanvasLayer pengaturan kontrol (tombol "Setting")
 var _was_captured := false
 
 
@@ -12,10 +14,17 @@ func _ready() -> void:
 	# Node ini harus tetap jalan saat game di-pause (node lain otomatis berhenti).
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	# Pengaturan kontrol: anak dari pause menu supaya ikut tampil di atasnya.
+	# Saat panelnya terbuka, ESC di bawah sengaja diabaikan (lihat _input).
+	_settings = SettingsMenu.new()
+	add_child(_settings)
 	_root.visible = false
 
 
 func _input(event: InputEvent) -> void:
+	# Menu setting terbuka? Biarkan settings_menu yang urus ESC (tutup/batal).
+	if _settings != null and _settings.is_open():
+		return
 	# Pakai _input + set_input_as_handled supaya event ESC tidak sampai ke
 	# player.gd (player.gd juga pakai ESC untuk lepas/tangkap mouse).
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -42,6 +51,10 @@ func _resume() -> void:
 
 func _on_resume_pressed() -> void:
 	_resume()
+
+
+func _on_settings_pressed() -> void:
+	_settings.open()
 
 
 func _on_restart_pressed() -> void:
@@ -82,6 +95,7 @@ func _build_ui() -> void:
 	box.add_child(title)
 
 	box.add_child(_make_button("Lanjut", _on_resume_pressed))
+	box.add_child(_make_button("Setting", _on_settings_pressed))
 	box.add_child(_make_button("Ulangi", _on_restart_pressed))
 	box.add_child(_make_button("Menu Utama", _on_menu_pressed))
 

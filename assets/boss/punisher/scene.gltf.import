@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://1n8ru4xnwb0k"
-path="res://.godot/imported/scene.gltf-082346467b2b375c8e3264c8fb228afe.scn"
+path="res://.godot/imported/scene.gltf-a4df1f358bc11b5b8ad3adecd5c8481b.scn"
 
 [deps]
 
-source_file="res://assets/boss/punisher_-_tales_of_arise/scene.gltf"
-dest_files=["res://.godot/imported/scene.gltf-082346467b2b375c8e3264c8fb228afe.scn"]
+source_file="res://assets/boss/punisher/scene.gltf"
+dest_files=["res://.godot/imported/scene.gltf-a4df1f358bc11b5b8ad3adecd5c8481b.scn"]
 
 [params]
 

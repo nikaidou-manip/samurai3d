@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nkla2ab4xvbr"
-path.s3tc="res://.godot/imported/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png-b465a1a99ff079d9e3ff35ca4c4905bc.s3tc.ctex"
+path.s3tc="res://.godot/imported/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png-1f97b09be6e158a66965adbabdf5f652.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/boss/punisher_-_tales_of_arise/textures/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png"
-dest_files=["res://.godot/imported/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png-b465a1a99ff079d9e3ff35ca4c4905bc.s3tc.ctex"]
+source_file="res://assets/boss/punisher/textures/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png"
+dest_files=["res://.godot/imported/TO14_MI_CHEST0_DO_MON_ASU_001_MAT_normal.png-1f97b09be6e158a66965adbabdf5f652.s3tc.ctex"]
 
 [params]
 

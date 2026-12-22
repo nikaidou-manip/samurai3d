@@ -7,13 +7,19 @@ extends Node3D
 ## - denyut terang makin ngebut menjelang strike,
 ## - saat serangan jatuh: kilat putih sekejap lalu hilang.
 ## Menghadap kamera (billboard sumbu Y), jadi garis selalu tampak horizontal.
+## DUA JENIS serangan (set `parryable` SEBELUM add_child):
+##   KUNING (parryable = true)  : bisa di-PARRY maupun di-DODGE
+##   MERAH  (parryable = false) : tidak bisa di-parry, HANYA bisa di-dodge
 ## Cara pakai (lihat dummy.gd _spawn_indicator): instantiate
 ## scenes/light_indicator.tscn, set `windup` sesuai windup musuh.
 ## Untuk musuh GEDE (bos): set `size_scale` 2.0-3.0 dari skrip musuhnya.
 
 @export var windup := 0.7                          ## durasi windup (samakan dgn windup musuh)
-@export var color_start := Color(0.62, 0.16, 0.10, 1.0)   ## merah kalem (awal indikator)
-@export var color_end := Color(1.0, 0.02, 0.0, 1.0)       ## merah pekat menyala (momen strike)
+@export var parryable := true                      ## true = KUNING (parry/dodge), false = MERAH (hanya dodge)
+@export var color_start := Color(0.62, 0.16, 0.10, 1.0)   ## MERAH kalem (awal indikator, serangan hanya-dodge)
+@export var color_end := Color(1.0, 0.02, 0.0, 1.0)       ## MERAH pekat menyala (momen strike)
+@export var yellow_start := Color(0.72, 0.56, 0.08, 1.0)  ## KUNING kalem (serangan bisa parry)
+@export var yellow_end := Color(1.0, 0.90, 0.10, 1.0)     ## KUNING terang menyala (momen strike)
 @export var line_height := 1.7                      ## tinggi garis dari kaki musuh (meter)
 @export var line_length := 11.0                     ## panjang garis awal sebelum menyusut (meter) -- PANJANG ala ZZZ
 @export var line_width := 0.035                     ## KETEBALAN garis (meter) -- TIPIS (dulu 0.06). Di bawah ~0.025 jadi <1px & hilang saat jauh
@@ -35,6 +41,9 @@ var _glow_material: StandardMaterial3D
 
 
 func _ready() -> void:
+	if parryable:
+		color_start = yellow_start
+		color_end = yellow_end
 	var s := size_scale
 	# garis utama TIPIS panjang horizontal (bilah lancip dua ujung)
 	_blade_mat = _glow_mat(false)   # inti: blend biasa supaya tetap merah di latar terang
@@ -87,7 +96,7 @@ func _process(delta: float) -> void:
 		var f := 1.0 - (_t - dur) / flash_time
 		_blade_mat.albedo_color = Color(1.0, 1.0, 0.95, f)
 		_glow_material.albedo_color = Color(1.0, 1.0, 0.95, f * 0.5)
-		_light.light_energy = 8.0 * f
+		_light.light_energy = 8.0 * f / maxf(size_scale, 1.0)   # musuh besar: kilat cahaya tidak jadi kolam putih raksasa
 	else:
 		queue_free()
 

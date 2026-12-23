@@ -93,3 +93,11 @@ Tombol input didaftarkan lewat kode di `main.gd`. UI HUD dibuat lewat kode di `h
 - **Poise:** perfect parry dan banyak hit menghabiskan poise -> boss berlutut (STAGGER) dan menerima damage +50%. **Fase 2** di HP 50% (mengaum + shockwave, lebih cepat, jurus baru). Player mati -> boss reset penuh. Boss kalah -> VICTORY lalu kembali ke menu.
 - `scripts/boss_hud.gd`: bar HP boss (dengan chip damage dan penanda fase 2), bar poise, banner. Semua angka (HP, damage, poise, kecepatan) ada di Inspector node `Boss`; tabel jurus ada di konstanta `ATTACKS` di `boss.gd`.
 - Kredit model: lihat `CREDITS.md` (CC-BY-NC, atribusi wajib, bukan untuk komersial).
+
+## Dua jenis serangan musuh, knockback, SFX (boss dan story)
+- **Indikator KUNING** = serangan bisa di-**parry** maupun di-**dodge**. **Indikator MERAH** = **hanya bisa di-dodge**: block dan parry ditembus (block pecah, kena penuh). Berlaku untuk boss dan slime di story (tiap serangan ke-3 slime = merah, damage x1.6; atur di `dummy.gd`: `heavy_every`). Musuh baru cukup memanggil `take_damage(damage, posisi, knock, parryable)` dan memasang `light_indicator` dengan `parryable` yang sama.
+- **Knockback**: player terdorong menjauh dari penyerang (`knockback_*` di Inspector Player), tidak lagi tertimpa state gerak.
+- **Poise boss**: bar lebih tebal, max 150 (perfect parry = 50, jadi 3x parry), lama BREAK 4,5 detik.
+- **VFX serangan boss** (`scripts/boss_fx.gd`, `shaders/boss_slash.gdshader`): tebasan tipis dari kepalan + garis angin, atau cincin angin untuk serangan area; warna ikut jenis serangan.
+- **SFX**: `assets/audio/sfx/perfect_dodge.mp3` dan `perfect_parry.mp3` (volume di grup *SFX* Player).
+- Waktu pukulan boss (`ATTACKS` di `boss.gd`) diukur ulang dari momen dampak asli tiap animasi (resolusi 1/60 detik), dan kilat putih indikator jatuh tepat di frame damage.

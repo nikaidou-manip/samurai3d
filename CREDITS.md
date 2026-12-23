@@ -5,3 +5,6 @@ This work is based on "Punisher - Tales of Arise" (https://sketchfab.com/3d-mode
 
 Lisensi CC-BY-NC: **tidak boleh dipakai komersial** dan kredit di atas wajib dicantumkan.
 File model diletakkan di `assets/boss/punisher/` (beserta `license.txt` dari zip aslinya).
+
+## Sound effects
+`assets/audio/sfx/perfect_dodge.mp3` dan `perfect_parry.mp3` disediakan oleh pemilik proyek (perfect dodge berasal dari efek suara parry Katana ZERO). Suara dari game komersial punya hak cipta; kalau proyek ini dipublikasikan atau dijual, ganti dengan SFX yang lisensinya jelas.

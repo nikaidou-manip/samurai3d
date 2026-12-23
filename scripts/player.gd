@@ -34,6 +34,8 @@ const SHOCKWAVE_PATH := "res://scenes/shockwave.tscn"
 const IMPACT_PATH := "res://scenes/impact.tscn"
 const PARRY_SPARK_PATH := "res://scenes/parry_spark.tscn"
 const DODGE_FX_PATH := "res://scenes/dodge_fx.tscn"
+const SFX_DODGE_PATH := "res://assets/audio/sfx/perfect_dodge.mp3"
+const SFX_PARRY_PATH := "res://assets/audio/sfx/perfect_parry.mp3"
 const GuardPoints := preload("res://scripts/guard_points.gd")
 const DodgeTint := preload("res://scripts/dodge_tint.gd")
 ## Tidak ada clip power-up untuk samurai: skill AoE memakai clip attack3 (tebasan melompat ke bawah).
@@ -118,6 +120,17 @@ const COMBO := [
 @export var show_popup := true            ## HUD menampilkan tulisan PERFECT
 @export var dodge_tint_enabled := true    ## layar kebiruan (ala ZZZ) selama slow-mo perfect dodge
 
+@export_group("Knockback")
+@export var knockback_scale := 1.0        ## pengali dorongan saat kena serangan
+@export var knockback_decay := 26.0       ## m/s per detik; makin besar makin cepat berhenti
+@export var knockback_max := 18.0         ## batas kecepatan dorong (m/s)
+@export var knockback_pop := 3.2          ## hentakan ke atas kecil saat kena hantaman keras
+
+@export_group("SFX")
+@export var sfx_enabled := true
+@export var sfx_dodge_db := 0.0           ## volume SFX perfect dodge (katana-zero-parry)
+@export var sfx_parry_db := -3.0          ## volume SFX perfect parry
+
 @export_group("Guard Point")
 @export var max_guard := 5.0              ## total Guard Point (GP)
 @export var guard_click_cost := 1.0       ## GP terpakai tiap block DITEKAN
@@ -167,6 +180,9 @@ var _root_z := {}
 var _root_scale := 1.0
 var _respawn_pos := Vector3.ZERO
 var _guard := GuardPoints.new()
+var _knock_vel := Vector3.ZERO            ## dorongan knockback terpisah dari velocity (tidak tertimpa state gerak)
+var _sfx_dodge: AudioStreamPlayer
+var _sfx_parry: AudioStreamPlayer
 var _dodge_tint: CanvasLayer
 
 @onready var _pivot: Node3D = $Pivot
@@ -191,6 +207,7 @@ func _ready() -> void:
 	_setup_camera()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_setup_guard()
+	_setup_sfx()
 	hp_changed.emit(hp, max_hp)
 	stamina_changed.emit(stamina, max_stamina)
 	guard_changed.emit(_guard.value, _guard.max_value)
@@ -510,6 +527,7 @@ func _physics_process(delta: float) -> void:
 			_decel(delta, 20.0)
 
 	move_and_slide()
+	_apply_knockback(delta)
 
 	if _pivot:
 		var target_yaw := atan2(facing.x, facing.z) + deg_to_rad(model_yaw_offset_deg)
@@ -747,6 +765,40 @@ func _setup_guard() -> void:
 		add_child(_dodge_tint)
 
 
+## SFX perfect dodge & perfect parry (assets/audio/sfx). Kalau file tidak ada, diam saja.
+func _setup_sfx() -> void:
+	_sfx_dodge = _make_sfx(SFX_DODGE_PATH, sfx_dodge_db, "SfxPerfectDodge")
+	_sfx_parry = _make_sfx(SFX_PARRY_PATH, sfx_parry_db, "SfxPerfectParry")
+
+
+func _make_sfx(path: String, db: float, node_name: String) -> AudioStreamPlayer:
+	if not ResourceLoader.exists(path):
+		push_warning("[Player] SFX tidak ditemukan: %s" % path)
+		return null
+	var p := AudioStreamPlayer.new()
+	p.name = node_name
+	p.stream = load(path) as AudioStream
+	p.volume_db = db
+	add_child(p)
+	return p
+
+
+func _play_sfx(p: AudioStreamPlayer) -> void:
+	if sfx_enabled and p != null and p.stream != null:
+		p.play()   # mulai dari awal lagi kalau sedang bunyi
+
+
+## Terapkan knockback sebagai gerak terpisah (berhenti di dinding), lalu redam.
+func _apply_knockback(delta: float) -> void:
+	if _knock_vel.length_squared() < 0.04:
+		_knock_vel = Vector3.ZERO
+		return
+	var col := move_and_collide(_knock_vel * delta)
+	if col != null:
+		_knock_vel = _knock_vel.slide(col.get_normal())
+	_knock_vel = _knock_vel.move_toward(Vector3.ZERO, knockback_decay * delta)
+
+
 ## Sisa Guard Point saat ini (untuk HUD / script lain).
 func get_guard() -> float:
 	return _guard.value
@@ -842,7 +894,9 @@ func _skill_burst() -> void:
 ##   SLOW-MO beberapa detik ala bullet-time (window serang balik),
 ##   VFX partikel biru searah dash.
 ## Blok biasa (damage x0.15) tetap berlaku setelah window parry lewat.
-func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
+## parryable = true  -> serangan KUNING: bisa di-parry & di-dodge.
+## parryable = false -> serangan MERAH : TIDAK bisa di-parry / di-block, hanya di-dodge.
+func take_damage(amount: int, from: Vector3, knock := 6.0, parryable := true) -> void:
 	if state == State.DEAD:
 		return
 	if invulnerable:
@@ -853,6 +907,11 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 	var blocked := false
 	if state == State.BLOCK and to.length() > 0.01 and facing.dot(to.normalized()) > 0.2:
 		blocked = true
+	if blocked and not parryable:
+		# serangan MERAH menembus block: guard pecah, kena penuh + dorongan lebih kuat
+		blocked = false
+		knock *= 1.25
+		_enter_state(State.FREE)
 	if blocked and state_t <= parry_window:   # state_t = sejak blok ditekan
 		_do_perfect_parry(from, amount)
 		return
@@ -868,9 +927,11 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 		_set_overlay(_hit_overlay)
 		_flash_t = 0.12
 	if to.length() > 0.01:
-		var push := -to.normalized() * knock
-		velocity.x += push.x
-		velocity.z += push.z
+		# KNOCKBACK: dorongan terpisah dari velocity supaya tidak tertimpa state gerak
+		var push := -to.normalized() * knock * knockback_scale
+		_knock_vel = (_knock_vel + Vector3(push.x, 0.0, push.z)).limit_length(knockback_max)
+		if is_on_floor() and knock >= 9.0 and not blocked:
+			velocity.y = maxf(velocity.y, knockback_pop)
 	hp = maxi(0, hp - amount)
 	_shake = maxf(_shake, 0.5)
 	hp_changed.emit(hp, max_hp)
@@ -883,6 +944,7 @@ func take_damage(amount: int, from: Vector3, knock := 6.0) -> void:
 ## menyediakan stagger()/take_damage), VFX percikan emas, hitstop sekejap.
 func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 	_shake = maxf(_shake, 0.8)
+	_play_sfx(_sfx_parry)
 	var refunded := _guard.refund(parry_refund_all)   # perfect parry = GP yang dipakai balik lagi
 	if refunded > 0.0:
 		guard_refunded.emit(refunded)
@@ -902,6 +964,7 @@ func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 ## membalas serangan. VFX partikel searah dash.
 func _do_perfect_dodge(from: Vector3) -> void:
 	_shake = maxf(_shake, 0.4)
+	_play_sfx(_sfx_dodge)
 	_spawn_dodge_fx()
 	if _slowmo(dodge_slowmo_time, dodge_slowmo_scale) and _dodge_tint:
 		_dodge_tint.call("play", dodge_slowmo_time)   # layar kebiruan selama slow-mo
@@ -1002,6 +1065,7 @@ func _respawn() -> void:
 	hp = max_hp
 	global_position = _respawn_pos
 	velocity = Vector3.ZERO
+	_knock_vel = Vector3.ZERO
 	_enter_state(State.FREE)
 	_guard.reset()
 	hp_changed.emit(hp, max_hp)

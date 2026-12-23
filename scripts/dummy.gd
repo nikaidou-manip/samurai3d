@@ -8,6 +8,9 @@ extends CharacterBody3D
 @export var attack_damage := 12
 @export var windup_time := 0.7
 @export var attack_cooldown := 2.0
+@export var heavy_every := 3             ## tiap serangan ke-N = SERANGAN BERAT (indikator MERAH, tidak bisa di-parry). 0 = tidak ada
+@export var heavy_damage_mult := 1.6
+@export var heavy_windup_mult := 1.25
 @export var gravity := 20.0
 @export var respawn_time := 4.0
 @export var slime_width := 1.3        ## lebar slime (meter); model asli sangat kecil, jadi di-skala otomatis
@@ -29,6 +32,9 @@ var _tween: Tween
 var _wander_arah := Vector3.ZERO
 var _wander_timer := 0.0
 var _indicator: Node3D                 ## cahaya telegraph saat windup (light_indicator.tscn)
+var _atk_count := 0
+var _heavy := false                    ## serangan yang sedang disiapkan = berat (merah, hanya dodge)
+var _cur_windup := 0.7
 
 @onready var _label: Label3D = $Label3D
 @onready var _body: Node3D = $Body
@@ -165,17 +171,22 @@ func _set_color_tween(to: Color, time: float) -> void:
 	_tween.tween_property(_overlay, "albedo_color", to, time)
 
 func _begin_windup() -> void:
+	_atk_count += 1
+	_heavy = heavy_every > 0 and _atk_count % heavy_every == 0
+	_cur_windup = windup_time * (heavy_windup_mult if _heavy else 1.0)
 	_state = "windup"
-	_timer = windup_time
-	_set_color_tween(Color(1.0, 0.05, 0.05, 0.55), windup_time)
+	_timer = _cur_windup
+	# warna tubuh = warna indikator: KUNING (bisa parry/dodge) atau MERAH (hanya dodge)
+	var tint := Color(1.0, 0.05, 0.05, 0.55) if _heavy else Color(1.0, 0.8, 0.1, 0.5)
+	_set_color_tween(tint, _cur_windup)
 	# menekuk (squash) sebelum melompat
 	var tw := create_tween()
-	tw.tween_property(_body, "scale", Vector3(1.15, 0.8, 1.15), windup_time)
+	tw.tween_property(_body, "scale", Vector3(1.15, 0.8, 1.15) if not _heavy else Vector3(1.25, 0.7, 1.25), _cur_windup)
 	_spawn_indicator()
 
 func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 	_set_color_tween(CLEAR, 0.25)
-	_kill_indicator()   # telegraph selesai: serangan dilepas
+	_release_indicator()   # telegraph selesai: biarkan kilat putih "sekarang!" tampil lalu hilang sendiri
 	velocity.y = 3.5  # slime melompat saat menyerang
 	var tw := create_tween()
 	tw.tween_property(_body, "scale", Vector3(0.9, 1.25, 0.9), 0.08)
@@ -184,7 +195,8 @@ func _strike(to_p: Vector3, dist: float, player_alive: bool) -> void:
 		return
 	var forward := Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
 	if dist <= attack_range + 0.5 and dist > 0.01 and forward.dot(to_p / dist) > 0.3:
-		_player.take_damage(attack_damage, global_position, 8.0)
+		var dmg := int(round(attack_damage * (heavy_damage_mult if _heavy else 1.0)))
+		_player.take_damage(dmg, global_position, 12.0 if _heavy else 8.0, not _heavy)
 
 
 ## Dipanggil oleh player saat PERFECT PARRY: serangan musuh terpental balik,
@@ -211,9 +223,15 @@ func _spawn_indicator() -> void:
 		push_warning("[dummy] light_indicator.tscn tidak ditemukan")
 		return
 	var fx := scene.instantiate()
-	fx.set("windup", windup_time)
+	fx.set("windup", _cur_windup)
+	fx.set("parryable", not _heavy)   # kuning = bisa parry+dodge, merah = hanya dodge
 	add_child(fx)
 	_indicator = fx
+
+
+## Serangan dilepas: lepas referensi saja, indikator menampilkan kilat putih lalu hilang sendiri.
+func _release_indicator() -> void:
+	_indicator = null
 
 
 ## Matikan indikator bila serangan batal (kena stagger/die).

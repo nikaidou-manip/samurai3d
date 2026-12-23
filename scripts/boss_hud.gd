@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const BAR_W := 760.0
 const BAR_H := 16.0
+const POISE_H := 11.0                  ## bar poise / break point (dulu 5, sekarang lebih tebal)
 
 var _boss: Node
 var _root: Control
@@ -14,6 +15,8 @@ var _hp_chip: ColorRect
 var _poise_fill: ColorRect
 var _status: Label
 var _banner: Label
+var _hint: Label
+var _hint_t := 0.0
 var _hp_ratio := 1.0
 var _chip_ratio := 1.0
 var _banner_t := 0.0
@@ -76,10 +79,15 @@ func _ready() -> void:
 	tick.size = Vector2(2, BAR_H + 4)
 	top.add_child(tick)
 
+	var pframe := ColorRect.new()          # bingkai bar poise (break point)
+	pframe.color = Color(0, 0, 0, 0.9)
+	pframe.position = Vector2(BAR_W * 0.25 - 2, 51)
+	pframe.size = Vector2(BAR_W * 0.5 + 4, POISE_H + 4)
+	top.add_child(pframe)
 	var pback := ColorRect.new()
-	pback.color = Color(0, 0, 0, 0.7)
-	pback.position = Vector2(BAR_W * 0.25, 52)
-	pback.size = Vector2(BAR_W * 0.5, 5)
+	pback.color = Color(0.17, 0.14, 0.05, 1)
+	pback.position = Vector2(BAR_W * 0.25, 53)
+	pback.size = Vector2(BAR_W * 0.5, POISE_H)
 	top.add_child(pback)
 	_poise_fill = ColorRect.new()
 	_poise_fill.color = Color(1.0, 0.85, 0.25, 1)
@@ -88,7 +96,7 @@ func _ready() -> void:
 	top.add_child(_poise_fill)
 
 	_status = Label.new()
-	_status.position = Vector2(0, 58)
+	_status.position = Vector2(0, 53 + POISE_H + 8)
 	_status.size = Vector2(BAR_W, 24)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_font_size_override("font_size", 18)
@@ -110,6 +118,21 @@ func _ready() -> void:
 	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
 	_banner.modulate.a = 0.0
 	_root.add_child(_banner)
+
+	_hint = Label.new()                    # legenda warna indikator, tampil sebentar di awal
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.offset_left = -400
+	_hint.offset_right = 400
+	_hint.offset_top = 112
+	_hint.offset_bottom = 142
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_font_size_override("font_size", 20)
+	_hint.add_theme_constant_override("outline_size", 6)
+	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	_hint.add_theme_color_override("font_color", Color(1.0, 0.88, 0.3))
+	_hint.text = "KUNING = bisa parry / dodge     MERAH = hanya dodge"
+	_hint.modulate.a = 0.0
+	_root.add_child(_hint)
 
 	if _boss != null:
 		_connect_boss()
@@ -173,6 +196,12 @@ func _process(delta: float) -> void:
 	_hp_chip.size.x = BAR_W * _chip_ratio
 	if _boss != null and _status.text == "BREAK!" and not bool(_boss.call("is_staggered")):
 		_status.text = ""
+	_hint_t += delta
+	if _hint != null:
+		var ha := 0.0
+		if _hint_t > 0.6 and _hint_t < 6.0:
+			ha = clampf(minf(_hint_t - 0.6, 6.0 - _hint_t) / 0.5, 0.0, 1.0)
+		_hint.modulate.a = ha
 	if _banner_len > 0.0:
 		_banner_t += delta
 		var a := 1.0

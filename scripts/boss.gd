@@ -50,6 +50,8 @@ const KNEEL_AT := 1.75
 ## shape: "cone" (reach, angle) | "circle" (reach). max_y: pemain yang melompat di atas
 ## ketinggian itu lolos dari serangan lingkaran. wave: ledakan shockwave visual.
 ## parry: true = KUNING (bisa parry & dodge) | false = MERAH (hanya dodge, block/parry ditembus).
+## Serangan KOMBINASI (combo, barrage, rampage) semuanya KUNING supaya bisa di-parry beruntun (rantai parry).
+## Serangan tunggal berat (leap_slam, sweep) MERAH.
 ## vfx: "slash" (tebasan dari tangan + garis angin, tilt = kemiringan) | "ring" (cincin angin di tanah).
 const ATTACKS := {
 	"fist_slam": {
@@ -86,7 +88,7 @@ const ATTACKS := {
 			{"t": 2.07, "shape": "cone", "reach": 5.0, "angle": 60.0, "damage": 12, "knock": 7.0, "tele": 0.55,
 				"parry": true, "vfx": "slash", "tilt": -28.0},
 			{"t": 3.32, "shape": "circle", "reach": 5.4, "damage": 16, "knock": 10.0, "tele": 0.7, "max_y": 0.9,
-				"parry": false, "vfx": "ring"},
+				"parry": true, "vfx": "ring"},
 			{"t": 4.94, "shape": "cone", "reach": 5.4, "angle": 55.0, "damage": 22, "knock": 12.0, "tele": 0.8, "shake": 0.7,
 				"parry": true, "vfx": "slash", "tilt": -62.0},
 		],
@@ -100,7 +102,7 @@ const ATTACKS := {
 			{"t": 4.32, "shape": "cone", "reach": 5.8, "angle": 60.0, "damage": 16, "knock": 9.0, "tele": 0.55,
 				"parry": true, "vfx": "slash", "tilt": -18.0},
 			{"t": 5.0, "shape": "circle", "reach": 6.2, "damage": 26, "knock": 14.0, "tele": 0.8, "wave": true, "max_y": 0.9, "shake": 1.0,
-				"parry": false, "vfx": "ring"},
+				"parry": true, "vfx": "ring"},
 		],
 	},
 	"rampage": {
@@ -114,7 +116,7 @@ const ATTACKS := {
 			{"t": 6.25, "shape": "cone", "reach": 6.0, "angle": 55.0, "damage": 12, "knock": 8.0, "tele": 0.6,
 				"parry": true, "vfx": "slash", "tilt": 30.0},
 			{"t": 7.92, "shape": "cone", "reach": 6.4, "angle": 70.0, "damage": 22, "knock": 13.0, "tele": 0.7, "shake": 0.8,
-				"parry": false, "vfx": "slash", "tilt": 0.0},
+				"parry": true, "vfx": "slash", "tilt": 0.0},
 		],
 	},
 }
@@ -143,6 +145,12 @@ const ATTACKS := {
 @export var poise_regen_delay := 4.0
 @export var stagger_time := 4.5               ## lama BREAK (sebelumnya 3.5)
 @export var break_damage_mult := 1.5          ## boss kena damage lebih besar saat stagger
+
+@export_group("Reaksi parry")
+@export var parry_stun_time := 0.28           ## stun SANGAT singkat saat kena perfect parry (timeline serangan membeku)
+@export var parry_knockback := 7.0            ## kecepatan dorong awal boss ke belakang (m/s) ~ 0.8 m
+@export var parry_knock_decay := 32.0
+@export var parry_step_in_time := 0.22        ## setelah stun boss melangkah maju kembali (combo tetap dalam jangkauan -> bisa di-parry beruntun)
 
 @export_group("Fase 2")
 @export_range(0.1, 0.9, 0.05) var phase2_hp_frac := 0.5
@@ -176,6 +184,12 @@ var _atk_t := 0.0
 var _atk_speed := 1.0
 var _hit_idx := 0
 var _tele_idx := 0
+var _stun_t := 0.0                           ## sisa stun singkat akibat parry
+var _kb_vel := Vector3.ZERO
+var _stun_origin := Vector3.ZERO
+var _step_in_t := 0.0
+var _step_in_vel := Vector3.ZERO
+var _ap_speed_saved := 1.0
 var _tele_eff: Array = []                    ## lama telegraph efektif tiap hit (dibatasi jarak antar hit)
 var _skeleton: Skeleton3D
 var _hand_ids: Array = []
@@ -319,10 +333,11 @@ func _play_loop(kind: String, speed: float) -> void:
 	if nm == "":
 		return
 	if _cur_loop == kind:
-		_ap.speed_scale = speed
+		_set_ap_speed(speed)
 		return
 	_cur_loop = kind
-	_ap.play(nm, -1.0, speed)
+	_set_ap_speed(speed)
+	_ap.play(nm, -1.0, 1.0)
 
 
 func _play_clip(kind: String, speed: float, start := 0.0, blend := 0.25) -> void:
@@ -332,9 +347,22 @@ func _play_clip(kind: String, speed: float, start := 0.0, blend := 0.25) -> void
 	var nm: String = _anim_names.get(kind, "")
 	if nm == "":
 		return
-	_ap.play(nm, blend, speed)
+	_set_ap_speed(speed)
+	_ap.play(nm, blend, 1.0)
 	if start > 0.0:
 		_ap.seek(start, true)
+
+
+## Kecepatan animasi HANYA lewat speed_scale. custom_speed di play() dikalikan dengan speed_scale,
+## jadi memakai keduanya membuat animasi lebih cepat dari timeline damage/indikator dan
+## "bocor" ke klip berikutnya (bug lama: jalan 1.25x terbawa jadi serangan 1.25x).
+func _set_ap_speed(speed: float) -> void:
+	if _ap == null:
+		return
+	if _stun_t > 0.0:
+		_ap_speed_saved = speed     # sedang freeze (stun parry): terapkan setelah stun selesai
+		return
+	_ap.speed_scale = speed
 
 
 func _speed_mult() -> float:
@@ -369,6 +397,18 @@ func _physics_process(delta: float) -> void:
 		to_p.y = 0.0
 		dist = to_p.length()
 
+	if _stun_t > 0.0:
+		# STUN parry: animasi, timeline serangan & telegraph membeku sebentar; boss terdorong sedikit
+		_stun_t -= delta
+		velocity.x = _kb_vel.x
+		velocity.z = _kb_vel.z
+		velocity.y -= gravity * delta
+		_kb_vel = _kb_vel.move_toward(Vector3.ZERO, parry_knock_decay * delta)
+		move_and_slide()
+		if _stun_t <= 0.0:
+			_end_parry_stun()
+		return
+
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	match _state:
 		S.INTRO:
@@ -386,6 +426,9 @@ func _physics_process(delta: float) -> void:
 		S.PHASE:
 			hv = hv.move_toward(Vector3.ZERO, 25.0 * delta)
 			_tick_phase()
+	if _step_in_t > 0.0 and _state != S.STAGGER and _state != S.DEAD:
+		_step_in_t -= delta
+		hv = _step_in_vel          # melangkah maju kembali ke posisi sebelum terdorong
 	velocity.x = hv.x
 	velocity.z = hv.z
 	velocity.y -= gravity * delta
@@ -694,6 +737,7 @@ func _hurt_poise(amount: float) -> void:
 
 
 func _enter_stagger() -> void:
+	_clear_parry_stun()
 	_cancel_attack()
 	_set_state(S.STAGGER)
 	_flash = 1.0
@@ -703,6 +747,7 @@ func _enter_stagger() -> void:
 	broke_poise.emit()
 	_cur_loop = ""
 	if _ap != null and _anim_names.get("kneel", "") != "":
+		_ap.speed_scale = 1.0
 		_ap.play(_anim_names["kneel"], 0.0, 1.0)
 		_ap.seek(KNEEL_AT, true)
 		_ap.pause()
@@ -715,6 +760,7 @@ func _end_stagger() -> void:
 	_cur_loop = ""
 	_set_state(S.CHASE)
 	if _ap != null:
+		_ap.speed_scale = 1.0
 		_ap.play(_anim_names.get("idle", ""), 0.4, 1.0)
 		_cur_loop = "idle"
 
@@ -725,6 +771,48 @@ func stagger(_long := 1.1) -> void:
 		return
 	_flash = 1.0
 	_hurt_poise(parry_poise_damage)
+	if _state == S.ATTACK or _state == S.CHASE:
+		_begin_parry_stun()   # poise belum habis: cukup terdorong + stun sangat singkat (combo lanjut)
+
+
+## Perfect parry: boss terdorong sedikit menjauhi player + stun sangat singkat.
+## Selama stun, animasi dan telegraph ikut membeku sehingga hit berikutnya di combo tetap selaras.
+func _begin_parry_stun() -> void:
+	if _player != null:
+		var away := global_position - _player.global_position
+		away.y = 0.0
+		if away.length() > 0.01:
+			_kb_vel = away.normalized() * parry_knockback
+	if _stun_t <= 0.0:
+		_stun_origin = global_position
+		_ap_speed_saved = _ap.speed_scale if _ap != null else 1.0
+		if _ap != null:
+			_ap.speed_scale = 0.0
+		for fx in _indicators.values():
+			if fx != null and is_instance_valid(fx):
+				fx.set_process(false)
+	_stun_t = parry_stun_time
+
+
+func _end_parry_stun() -> void:
+	_stun_t = 0.0
+	_kb_vel = Vector3.ZERO
+	var back := _stun_origin - global_position
+	back.y = 0.0
+	if back.length() > 0.05 and parry_step_in_time > 0.0:
+		_step_in_vel = back / parry_step_in_time
+		_step_in_t = parry_step_in_time
+	if _ap != null:
+		_ap.speed_scale = _ap_speed_saved
+	for fx in _indicators.values():
+		if fx != null and is_instance_valid(fx):
+			fx.set_process(true)
+
+
+func _clear_parry_stun() -> void:
+	if _stun_t > 0.0:
+		_end_parry_stun()
+	_step_in_t = 0.0
 
 
 # ----------------------------------------------------------------------------- fase 2
@@ -775,6 +863,7 @@ func take_damage(amount: int, _from: Vector3, _knock := 5.0) -> void:
 
 
 func _die() -> void:
+	_clear_parry_stun()
 	dead = true
 	_set_state(S.DEAD)
 	_cancel_attack()
@@ -809,6 +898,7 @@ func _check_player_death(delta: float) -> void:
 
 ## Player mati -> ulang: boss pulih penuh dan kembali ke titik awal.
 func reset_fight() -> void:
+	_clear_parry_stun()
 	_player_dead_t = -1.0
 	_cancel_attack()
 	hp = max_hp

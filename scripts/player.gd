@@ -12,6 +12,7 @@ signal stamina_changed(stamina: float, max_stamina: float)
 signal hit_landed
 signal perfect_parry(attacker: Node)
 signal perfect_dodge(attacker: Node)
+signal parry_chain(count: int)            ## perfect parry beruntun (1, 2, 3, ...)
 signal guard_changed(guard: float, max_guard: float)
 signal guard_broken
 signal guard_refunded(amount: float)
@@ -111,6 +112,8 @@ const COMBO := [
 
 @export_group("Perfect")
 @export var parry_window := 0.16          ## tekan F tepat sebelum kena = perfect parry
+@export var chain_parry_window := 0.30    ## jendela parry saat RANTAI parry aktif (lebih longgar dari parry_window)
+@export var chain_parry_grace := 1.6      ## detik setelah perfect parry di mana serangan berikutnya masih dianggap rantai
 @export var parry_reflect_frac := 0.5    ## damage balikan = FRAKSI dari damage serangan musuh (0.5 = setengah)
 @export var parry_reward_knockback := 9.0  ## dorongan balikan ke penyerang
 @export var hitstop_time := 0.09          ## lama freeze dunia saat PARRY (detik real, tajam & sekejap)
@@ -180,6 +183,8 @@ var _root_z := {}
 var _root_scale := 1.0
 var _respawn_pos := Vector3.ZERO
 var _guard := GuardPoints.new()
+var _chain_until := 0.0                   ## waktu nyata (detik) rantai parry berakhir
+var _parry_chain := 0
 var _knock_vel := Vector3.ZERO            ## dorongan knockback terpisah dari velocity (tidak tertimpa state gerak)
 var _sfx_dodge: AudioStreamPlayer
 var _sfx_parry: AudioStreamPlayer
@@ -765,6 +770,19 @@ func _setup_guard() -> void:
 		add_child(_dodge_tint)
 
 
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _chain_active() -> bool:
+	return _parry_chain > 0 and _now() <= _chain_until
+
+
+func _break_chain() -> void:
+	_parry_chain = 0
+	_chain_until = 0.0
+
+
 ## SFX perfect dodge & perfect parry (assets/audio/sfx). Kalau file tidak ada, diam saja.
 func _setup_sfx() -> void:
 	_sfx_dodge = _make_sfx(SFX_DODGE_PATH, sfx_dodge_db, "SfxPerfectDodge")
@@ -815,6 +833,10 @@ func _start_block() -> void:
 
 func _state_block(delta: float, dir: Vector3, dsh: bool) -> void:
 	_decel(delta, 30.0)
+	# saat rantai parry aktif: TAP block lagi (tanpa lepas) membuka jendela parry baru untuk hit berikutnya
+	if _chain_active() and Input.is_action_just_pressed("block") and _guard.can_start():
+		_guard.start()
+		state_t = 0.0
 	if dsh and dash_cd <= 0.0 and stamina >= dash_stamina_cost:
 		_start_dash(dir, false)
 		return
@@ -912,9 +934,11 @@ func take_damage(amount: int, from: Vector3, knock := 6.0, parryable := true) ->
 		blocked = false
 		knock *= 1.25
 		_enter_state(State.FREE)
-	if blocked and state_t <= parry_window:   # state_t = sejak blok ditekan
+	var window := chain_parry_window if _chain_active() else parry_window
+	if blocked and state_t <= window:   # state_t = sejak blok ditekan / di-tap ulang
 		_do_perfect_parry(from, amount)
 		return
+	_break_chain()   # kena hit (bukan parry): rantai putus
 	if blocked:
 		amount = maxi(1, int(amount * 0.15))
 		knock *= 0.3
@@ -945,6 +969,12 @@ func take_damage(amount: int, from: Vector3, knock := 6.0, parryable := true) ->
 func _do_perfect_parry(from: Vector3, incoming: int) -> void:
 	_shake = maxf(_shake, 0.8)
 	_play_sfx(_sfx_parry)
+	# RANTAI PARRY (ala ZZZ): tetap di stance block, jendela parry dibuka lagi, dan serangan
+	# berikutnya dalam combo musuh bisa di-parry beruntun tanpa jeda/cooldown.
+	_parry_chain = _parry_chain + 1 if _chain_active() else 1
+	_chain_until = _now() + chain_parry_grace
+	state_t = 0.0
+	parry_chain.emit(_parry_chain)
 	var refunded := _guard.refund(parry_refund_all)   # perfect parry = GP yang dipakai balik lagi
 	if refunded > 0.0:
 		guard_refunded.emit(refunded)
@@ -1066,6 +1096,7 @@ func _respawn() -> void:
 	global_position = _respawn_pos
 	velocity = Vector3.ZERO
 	_knock_vel = Vector3.ZERO
+	_break_chain()
 	_enter_state(State.FREE)
 	_guard.reset()
 	hp_changed.emit(hp, max_hp)

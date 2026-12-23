@@ -32,6 +32,8 @@ var _hp_bar: Range
 var _stamina_bar: Range
 var _info: Label
 var _guard_bar: Control
+var _chain_label: Label
+var _chain_tween: Tween
 
 var _hits := 0
 var _hit_timer := 0.0
@@ -57,6 +59,21 @@ func _build_guard_ui() -> void:
 	# geser tulisan "Hit xN" ke bawah bar guard supaya tidak bertumpuk
 	if _info != null and _info.get_parent() == self:
 		_info.position.y = maxf(_info.position.y, 250.0)
+	# tulisan RANTAI PARRY (muncul sebentar di tengah layar bawah saat parry beruntun)
+	_chain_label = Label.new()
+	_chain_label.set_anchors_preset(Control.PRESET_CENTER)
+	_chain_label.offset_left = -300
+	_chain_label.offset_right = 300
+	_chain_label.offset_top = 90
+	_chain_label.offset_bottom = 150
+	_chain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chain_label.add_theme_font_size_override("font_size", 34)
+	_chain_label.add_theme_constant_override("outline_size", 8)
+	_chain_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	_chain_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
+	_chain_label.modulate.a = 0.0
+	_chain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_chain_label)
 
 
 func _bind_from_scene() -> void:
@@ -188,6 +205,8 @@ func _connect_player() -> void:
 			player.guard_changed.connect(_on_guard_changed)
 			player.guard_broken.connect(func() -> void: _guard_bar.call("flash", Color(1.0, 0.25, 0.2), 0.5))
 			player.guard_refunded.connect(func(_a: float) -> void: _guard_bar.call("flash", Color(1.0, 1.0, 1.0), 0.35))
+			if player.has_signal("parry_chain"):
+				player.parry_chain.connect(_on_parry_chain)
 			_on_guard_changed(player.get_guard(), player.max_guard)
 		_on_hp_changed(player.hp, player.max_hp)
 		_on_stamina_changed(player.stamina, player.max_stamina)
@@ -205,6 +224,21 @@ func _on_stamina_changed(stamina: float, max_stamina: float) -> void:
 		return
 	_stamina_bar.max_value = max_stamina
 	_stamina_bar.value = stamina
+
+
+func _on_parry_chain(count: int) -> void:
+	if _chain_label == null:
+		return
+	_chain_label.text = "PERFECT PARRY" if count <= 1 else "PARRY  x%d" % count
+	_chain_label.scale = Vector2(1.25, 1.25) if count > 1 else Vector2.ONE
+	_chain_label.pivot_offset = Vector2(300, 30)
+	_chain_label.modulate.a = 1.0
+	if _chain_tween != null:
+		_chain_tween.kill()
+	_chain_tween = create_tween().set_ignore_time_scale(true)
+	_chain_tween.tween_property(_chain_label, "scale", Vector2.ONE, 0.12)
+	_chain_tween.tween_interval(0.7)
+	_chain_tween.tween_property(_chain_label, "modulate:a", 0.0, 0.35)
 
 
 func _on_guard_changed(guard: float, max_guard: float) -> void:

@@ -101,3 +101,10 @@ Tombol input didaftarkan lewat kode di `main.gd`. UI HUD dibuat lewat kode di `h
 - **VFX serangan boss** (`scripts/boss_fx.gd`, `shaders/boss_slash.gdshader`): tebasan tipis dari kepalan + garis angin, atau cincin angin untuk serangan area; warna ikut jenis serangan.
 - **SFX**: `assets/audio/sfx/perfect_dodge.mp3` dan `perfect_parry.mp3` (volume di grup *SFX* Player).
 - Waktu pukulan boss (`ATTACKS` di `boss.gd`) diukur ulang dari momen dampak asli tiap animasi (resolusi 1/60 detik), dan kilat putih indikator jatuh tepat di frame damage.
+
+## Rantai parry (ala ZZZ) dan reaksi boss saat di-parry
+- **Boss kena parry**: terdorong sedikit (~0,8 m) dan stun SANGAT singkat (0,28 dtk). Selama stun, animasi, timeline serangan, dan telegraph ikut membeku, lalu boss melangkah maju kembali (0,22 dtk) sehingga hit berikutnya tetap dalam jangkauan. Combo tidak dibatalkan; hit berikutnya cuma tertunda sebesar stun. Atur di grup *Reaksi parry* node `Boss`.
+- **Combo bisa di-parry beruntun**: Claw Combo, Barrage, dan Rampage semua hit-nya KUNING. Serangan tunggal berat (Leap Slam, Sweep) tetap MERAH (hanya dodge).
+- **Rantai parry di player**: setelah perfect parry, stance block tetap aktif, jendela parry dibuka lagi dan jadi lebih longgar (0,16 -> 0,30 dtk) selama `chain_parry_grace` (1,6 dtk), tidak ada cooldown, dan GP yang dipakai dikembalikan. Tap block lagi saat rantai aktif untuk membuka jendela baru tanpa melepas stance. HUD menampilkan "PARRY xN". Rantai putus bila terkena hit biasa atau serangan merah.
+- Poise boss: parry beruntun tetap memecahkan poise (3x parry), sehingga rantai parry penuh di combo berujung BREAK.
+- **Perbaikan bug**: kecepatan animasi boss sebelumnya dihitung ganda (`custom_speed` x `speed_scale`), membuat animasi serangan menyimpang sampai 0,27 dtk dari indikator/damage dan langkah kaki meluncur. Sekarang hanya lewat `speed_scale` (drift < 0,02 dtk).
